@@ -1,0 +1,13 @@
+# Files cargo fmt would still change (toolchain 1.99.1). May only shrink.
+src/app_generator.rs
+src/commands/apps.rs
+src/commands/make.rs
+src/commands/migration.rs
+src/commands/module.rs
+src/commands/proto.rs
+src/commands/routes.rs
+src/commands/seed.rs
+src/lib.rs
+src/main.rs
+src/templates/template_processor.rs
+src/utils.rs
