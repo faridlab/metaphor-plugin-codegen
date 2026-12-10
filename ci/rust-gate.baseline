@@ -1,0 +1,87 @@
+# Rust quality ratchet (backbone-framework scripts/rust-gate.py).
+# Each count may only go down; lower it in the change that removes the findings.
+options=per-folder
+fmt_files=12
+clippy_errors=0
+clippy_warnings=52
+clippy_pedantic=456
+unwrap_expect=24
+# Per folder and lint: <folder>\t<lint>\t<count>. Rows named generated:<folder> count
+# generated files; fix those in the generator and regenerate, never by hand.
+src	clippy::doc_markdown	7
+src	clippy::empty_line_after_doc_comments	1
+src	clippy::expect_used	3
+src	clippy::let_underscore_must_use	3
+src	clippy::map_unwrap_or	1
+src	clippy::missing_errors_doc	5
+src	clippy::missing_panics_doc	1
+src	clippy::must_use_candidate	11
+src	clippy::non_std_lazy_statics	2
+src	clippy::redundant_closure_for_method_calls	1
+src	clippy::uninlined_format_args	2
+src	clippy::unused_async	1
+src	clippy::unused_async_trait_impl	1
+src	clippy::unwrap_used	1
+src	clippy::wildcard_imports	1
+src	gate::rustfmt	4
+src/commands	clippy::allow_attributes_without_reason	5
+src/commands	clippy::assert_is_empty	4
+src/commands	clippy::case_sensitive_file_extension_comparisons	7
+src/commands	clippy::cast_possible_truncation	2
+src/commands	clippy::cast_possible_wrap	2
+src/commands	clippy::collapsible_if	1
+src/commands	clippy::collapsible_match	1
+src/commands	clippy::collapsible_str_replace	1
+src/commands	clippy::doc_lazy_continuation	1
+src/commands	clippy::doc_markdown	43
+src/commands	clippy::double_ended_iterator_last	1
+src/commands	clippy::empty_line_after_outer_attr	1
+src/commands	clippy::expect_used	3
+src/commands	clippy::field_reassign_with_default	1
+src/commands	clippy::format_push_string	29
+src/commands	clippy::if_not_else	3
+src/commands	clippy::ignored_unit_patterns	2
+src/commands	clippy::implicit_saturating_sub	1
+src/commands	clippy::let_underscore_must_use	3
+src/commands	clippy::manual_let_else	2
+src/commands	clippy::manual_pattern_char_comparison	4
+src/commands	clippy::manual_string_new	2
+src/commands	clippy::manual_strip	1
+src/commands	clippy::map_unwrap_or	22
+src/commands	clippy::match_same_arms	6
+src/commands	clippy::missing_errors_doc	9
+src/commands	clippy::needless_continue	1
+src/commands	clippy::needless_raw_string_hashes	13
+src/commands	clippy::non_std_lazy_statics	3
+src/commands	clippy::only_used_in_recursion	1
+src/commands	clippy::print_literal	6
+src/commands	clippy::ptr_arg	1
+src/commands	clippy::redundant_closure	1
+src/commands	clippy::redundant_closure_for_method_calls	21
+src/commands	clippy::redundant_pattern_matching	1
+src/commands	clippy::ref_option	1
+src/commands	clippy::single_char_add_str	5
+src/commands	clippy::single_char_pattern	5
+src/commands	clippy::too_many_lines	5
+src/commands	clippy::uninlined_format_args	163
+src/commands	clippy::unnecessary_debug_formatting	1
+src/commands	clippy::unnecessary_map_or	3
+src/commands	clippy::unnecessary_wraps	3
+src/commands	clippy::unused_async	39
+src/commands	clippy::unwrap_used	17
+src/commands	clippy::useless_format	1
+src/commands	clippy::useless_vec	3
+src/commands	clippy::wildcard_imports	7
+src/commands	dead_code	2
+src/commands	gate::rustfmt	7
+src/commands	unused_imports	1
+src/templates	clippy::allow_attributes_without_reason	1
+src/templates	clippy::case_sensitive_file_extension_comparisons	5
+src/templates	clippy::doc_markdown	4
+src/templates	clippy::missing_errors_doc	2
+src/templates	clippy::must_use_candidate	11
+src/templates	clippy::needless_raw_string_hashes	2
+src/templates	clippy::redundant_closure_for_method_calls	1
+src/templates	clippy::too_many_arguments	1
+src/templates	clippy::uninlined_format_args	3
+src/templates	gate::rustfmt	1
