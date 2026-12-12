@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `make flow <name> --entity <Entity> [--verb <verb>]`: a hand-written flow in four layers, cut
+  from a reviewed production flow: the refusal and the pure rules (`src/domain/entities`), a
+  repository port, a Postgres adapter on the org-fenced helpers, a service over `Arc<dyn Port>`,
+  and a handler that maps a refusal to 400, 404, 409 or 503 with stable codes, each with its
+  sibling tests. It prints the line that mounts the routes instead of editing a router.
+- `make refusal <Name>`: a refusal enum with `code()`, `message()` and `is_bad_input()`, and tests.
+- `make hook-rule <file-stem> --id <R..> --name <snake_sentence> --error-code <code>
+  [--entity] [--when]`: appends a rule to `schema/hooks/<stem>.hook.yaml` (creating it, and adding
+  it to the index imports, when missing) with a line-based edit that keeps the file as it was.
+  It refuses a duplicate id across all hook files and a name that is not a snake case sentence.
+  The `assert`, `enforced_by` and `justification` are placeholders to replace; the rule ratchet
+  fails until they are.
+- `make ext <path>`: the hand-code extension file beside a generated file (ADR-0031): `mod.ext.rs`,
+  `lib.ext.rs` (or `src/mod.ext.rs` with `--declarations`) or `<name>.ext.rs`. It refuses a file
+  without the generator banner and never edits the generated file.
+- `make migration --rls <org|company|actor>` with `--create <table>` or `--table <table>`: an up and
+  down pair with `ENABLE` and `FORCE ROW LEVEL SECURITY` and the house `FOR ALL` policy for the
+  chosen fence, `schema.table` accepted. It prints the steps to regenerate `migrations.manifest`
+  and to re-run the role grants, and runs no script.
+- `make consumer <name> --event <Event>`: an idempotent consumer that claims the event with
+  `backbone_outbox::inbox::once` and applies the effect in one transaction, with a typed error that
+  separates a retry from a rejection, a Postgres adapter and tests on a fake ledger.
+- A file `make` writes under `schema/` (a hook file) is not added to `user_owned`: the schema
+  tool reads those and never overwrites them.
+- `tests/template_conformance.rs` also checks the YAML and SQL output (required keys, snake case
+  rule names, matching up and down objects, `ENABLE` and `FORCE` for a fenced table), and
+  `tests/template_compile.rs` builds the flow, refusal and consumer output too.
+
 ## [0.3.1] - 2026-12-12
 
 ### Fixed
