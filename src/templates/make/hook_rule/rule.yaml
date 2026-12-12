@@ -1,0 +1,10 @@
+  # Written by `metaphor make hook-rule`: replace the assert, enforced_by and justification
+  # placeholders below before this rule is merged.
+  - id: {{RULE_ID}}
+    name: {{RULE_NAME}}
+    entity: {{RULE_ENTITY}}
+    when: {{RULE_WHEN}}
+    assert: "Replace this sentence with the invariant in words: what the write path demands, and the refusal a client gets when it does not hold"
+    error_code: {{RULE_ERROR_CODE}}
+    enforced_by: "src/replace/with/the/enforcing/file.rs::function_name"
+    justification: "Replace this sentence with why the rule exists and which tests prove it."

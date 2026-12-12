@@ -12,6 +12,8 @@ use anyhow::{bail, Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::writer::has_banner;
+
 /// The crate to scaffold into, for the module the user named (if any).
 ///
 /// A named module that exists under `libs/modules/` wins. Otherwise the current directory is used
@@ -73,14 +75,30 @@ impl Layout {
         &self.root
     }
 
-    /// The first existing folder among `default` and `alternatives`, or `default` when none
-    /// exists. The path is relative to the crate root.
+    /// The first usable folder among `default` and `alternatives`, or `default` when none is. A
+    /// folder is usable when it exists and takes hand code: one whose `mod.rs` is generated and
+    /// has no `mod.ext.rs` hook would need a regeneration before a new file is part of the crate,
+    /// so the next candidate (the plural, hand-written name) is preferred. The path is relative to
+    /// the crate root.
     #[must_use]
     pub fn dir(&self, default: &str, alternatives: &[&str]) -> PathBuf {
         std::iter::once(default)
             .chain(alternatives.iter().copied())
-            .find(|candidate| self.root.join(candidate).is_dir())
+            .find(|candidate| {
+                self.root.join(candidate).is_dir() && !self.generated_without_hook(candidate)
+            })
             .map_or_else(|| PathBuf::from(default), PathBuf::from)
+    }
+
+    /// Whether the folder's `mod.rs` carries the generator's banner and nothing pulls in a
+    /// `mod.ext.rs` for hand code.
+    fn generated_without_hook(&self, folder: &str) -> bool {
+        let dir = self.root.join(folder);
+        if dir.join("mod.ext.rs").is_file() {
+            return false;
+        }
+        fs::read_to_string(dir.join("mod.rs"))
+            .is_ok_and(|text| has_banner(&text) && !text.contains("include!(\"mod.ext.rs\")"))
     }
 
     /// Application-layer commands.
@@ -141,6 +159,30 @@ impl Layout {
     #[must_use]
     pub fn aggregates(&self) -> PathBuf {
         self.dir("src/domain/aggregates", &["src/domain/aggregate"])
+    }
+
+    /// Refusal enums and the pure rules of a flow: the hand-written entities folder.
+    #[must_use]
+    pub fn refusals(&self) -> PathBuf {
+        self.dir("src/domain/entities", &["src/domain/refusals"])
+    }
+
+    /// Hand-written application services.
+    #[must_use]
+    pub fn application_services(&self) -> PathBuf {
+        self.dir("src/application/services", &[])
+    }
+
+    /// Hand-written bus adapters and event consumers.
+    #[must_use]
+    pub fn messaging(&self) -> PathBuf {
+        self.dir("src/presentation/messaging", &[])
+    }
+
+    /// Hook (behaviour spec) files.
+    #[must_use]
+    pub fn hooks(&self) -> PathBuf {
+        self.dir("schema/hooks", &[])
     }
 
     /// SQL migrations.

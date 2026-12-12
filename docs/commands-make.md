@@ -32,7 +32,8 @@ same files.
 ### Folders
 
 A folder that already exists in the crate wins over the default, so `make` follows the crate's own
-naming. The defaults are the plural, hand-written folder names the house layout documents
+naming, except one whose `mod.rs` is generated and has no `mod.ext.rs` hook: it cannot take hand code
+until a regeneration, so the hand-written plural is used instead. The defaults are the plural, hand-written folder names the house layout documents
 (`docs/architecture/layers.md` in the services); the bare singular names belong to generated code in
 the crates that generate any.
 
@@ -48,6 +49,9 @@ the crates that generate any.
 | event | `src/domain/events` | `src/domain/event` |
 | value object | `src/domain/value_objects` | `src/domain/value_object` |
 | specification | `src/domain/specifications` | `src/domain/specification` |
+| refusal, flow rules | `src/domain/entities` | `src/domain/refusals` |
+| flow and consumer service | `src/application/services` | |
+| hook file | `schema/hooks` | |
 | migration | `migrations` | |
 
 ### What happens to existing files
@@ -235,9 +239,198 @@ the caller's scope, `409` when the state of things refuses, `503` when the datab
 and `500` for anything else, with the detail logged and never shown. The handler defines its port
 (`PaymentPort`) and error (`PaymentError`) beside it, to be moved to the application layer once the
 service that implements the port exists. Routes use axum 0.7 path syntax (`/:id`). Every route
-needs an authentication decision: layer the session middleware where the routes are mounted.
+needs an authentication decision, and `make` writes none for you: `metaphor schema doctor` reports
+each route until it is wrapped in `guarded(route, "<entity>:<verb>")` (`backbone_core::http::guarded`)
+or carries `// unguarded: <why>` on or above its `.route(` line, and `make` prints that step.
 
 Needs `axum` 0.7, `async-trait`, `serde`, `serde_json`, `tracing` and `uuid`.
+
+---
+
+## make flow
+
+A hand-written flow in four layers, the shape of a feature the schema cannot generate: a port, an
+adapter, a service and a handler, with the pure rules and the refusal that carry them.
+
+| Argument | Required | Default | Description |
+|----------|:--------:|---------|-------------|
+| `name` | Yes | -- | Flow name (e.g., `cart`) |
+| `-m`, `--module` | No | current crate | Target `libs/modules/<name>` crate |
+| `-e`, `--entity` | Yes | -- | The entity the flow changes (its plural names the table and the route) |
+| `--verb` | No | `apply` | The verb, in snake case (e.g., `set_line`); not `find`, `get` or `new` |
+
+```bash
+metaphor-codegen make flow cart --entity Cart --verb set_line
+```
+
+**Writes:**
+```
+src/domain/entities/
+  cart_refusal.rs            # CartRefusal (the refusal template)
+  cart.rs                    # CartValue (a whole number from 0 to 999, parsed once) and check_available
+src/domain/repositories/
+  cart_repository.rs         # the CartRepository port, CartRow, SetLineOutcome, CartStoreUnavailable
+  repository_error.rs        # RepositoryError and RepoResult (shared; written once)
+src/infrastructure/persistence/
+  cart_repository.rs         # CartRepositoryImpl on the org-fenced helpers (find, set_line)
+  repository_error_edge.rs   # From<sqlx::Error> and From<TryFromIntError> (shared; written once)
+src/application/services/
+  cart_service.rs            # CartService over Arc<dyn CartRepository>; CartError
+src/presentation/http/
+  cart_handler.rs            # GET and PUT /carts/:id; the refusal-to-status mapping
+```
+
+Every file with logic has its `<name>_tests.rs` beside it (the adapter needs a database, so it has
+none). The service tests run on a fake repository; the handler tests call the handlers with a
+service over a fake. The error mapping is the house one: `400` for a refusal that is bad input (with
+the field), `404 not_found` outside the caller's scope, `409` for a refusal by state, `503` when the
+adapter marked the failure as an outage (`CartStoreUnavailable`, so the application names no
+database type), and `500` with the detail logged only.
+
+`make` does not edit a router: where the routes are mounted differs per repository, so it prints
+the line to add (and the reminder that `metaphor schema doctor` wants each route guarded or marked
+`// unguarded: <why>`), for example:
+
+```text
+.merge(crate::presentation::http::cart_handler::routes(std::sync::Arc::new(
+    crate::application::services::cart_service::CartService::new(std::sync::Arc::new(
+        crate::infrastructure::persistence::cart_repository::CartRepositoryImpl::new(pool.clone()))))))
+```
+
+The SQL reads the table `carts` with columns `id`, `name`, `value`, `available`, `deleted_at` and
+`updated_at`; adjust it, the rule in `cart.rs` and the example fields to the real feature.
+
+---
+
+## make refusal
+
+The refusal enum of a flow: why a call is turned down, each reason with the stable code a client
+branches on.
+
+| Argument | Required | Default | Description |
+|----------|:--------:|---------|-------------|
+| `name` | Yes | -- | Name (e.g., `cart`; the type is `CartRefusal`) |
+| `-m`, `--module` | No | current crate | Target `libs/modules/<name>` crate |
+
+```bash
+metaphor-codegen make refusal cart
+```
+
+**Writes:** `src/domain/entities/cart_refusal.rs` and `cart_refusal_tests.rs`. `CartRefusal` has two
+example variants, `InputInvalid` (`cart_input_invalid`) and `StateRefuses` (`cart_state_refuses`),
+with `code()`, `message()`, `is_bad_input()` (a 400 versus a 409), `ALL`, `Display` and
+`std::error::Error`. Add a variant per rule; the tests check that codes are distinct and in snake
+case.
+
+---
+
+## make hook-rule
+
+A write-path rule in a hook file: the declarative ledger that says what the hand-written code
+enforces, with a stable id and error code.
+
+| Argument | Required | Default | Description |
+|----------|:--------:|---------|-------------|
+| `file-stem` | Yes | -- | The hook file's stem (`cart` for `schema/hooks/cart.hook.yaml`) |
+| `--id` | Yes | -- | The rule id, capital letters then digits (`R1647`); new across every hook file |
+| `--name` | Yes | -- | A snake case sentence of at least three words (`a_cart_line_needs_a_price`) |
+| `--error-code` | Yes | -- | The stable code a client sees (`item_not_priced`) |
+| `--entity` | No | the stem in Pascal case | The entity the rule governs; name a schema model, or the rule register warns |
+| `--when` | No | `update` | `create`, `update`, `delete` or `read` |
+
+```bash
+metaphor-codegen make hook-rule cart --id R1647 --name a_cart_line_needs_a_price \
+    --error-code item_not_priced --entity Cart
+```
+
+The rule is appended to the file's `rules:` list, after its last item and before the next
+top-level key, with the file's comments and order untouched (a line-based edit, no YAML library).
+A missing file is created with the house header (`module:`, `version: 2`, `rules:`) and added to
+the `imports:` list of `schema/hooks/index.hook.yaml`. `make` refuses a rule id that any file under
+`schema/hooks` already declares, a name that is not a snake case sentence, and a file that keeps
+its rules in a map.
+
+The rule is written with `id`, `name`, `entity`, `when`, `assert`, `error_code`, `enforced_by` and
+`justification`, and **three placeholders to replace**: the `assert` sentence, the `enforced_by`
+pointer (`file.rs::function`) and the `justification`. A comment above the rule says so. Until
+`enforced_by` names a function that exists, the rule counts as not enforced, and until a test
+mentions the id it counts as untested: `metaphor-schema schema rules . --check-baseline` fails on
+both, which is the point of a ledger.
+
+---
+
+## make ext
+
+The hand-code extension file beside a generated file (ADR-0031). A generated file is overwritten
+whole on every regeneration, so hand code never goes in it.
+
+| Argument | Required | Default | Description |
+|----------|:--------:|---------|-------------|
+| `path` | Yes | -- | The generated file, relative to the crate root |
+| `-m`, `--module` | No | current crate | Target `libs/modules/<name>` crate |
+| `--declarations` | No | `false` | For `src/lib.rs`: write `src/mod.ext.rs` instead of `src/lib.ext.rs` |
+
+```bash
+metaphor-codegen make ext src/application/service/order_service.rs   # order_service.ext.rs
+metaphor-codegen make ext src/domain/mod.rs                          # mod.ext.rs
+metaphor-codegen make ext src/lib.rs                                 # lib.ext.rs
+metaphor-codegen make ext src/lib.rs --declarations                  # src/mod.ext.rs
+```
+
+- `<name>.ext.rs` for an item file: the generator declares it at the end of `<name>.rs` as
+  `#[path = "<name>.ext.rs"] mod <name>_ext; pub use <name>_ext::*;`, so `impl` blocks, an
+  extension trait or a hook-trait impl written there read as part of the generated module.
+- `mod.ext.rs` for a directory's `mod.rs`: pulled in with `include!("mod.ext.rs")`, so the
+  `pub mod` lines for the directory's hand-written files resolve against that directory. It opens
+  with a plain comment, not `//!`, because it is included in the middle of a module.
+- `lib.ext.rs` for `lib.rs`: the module's extension state, `ModuleExt` and `ModuleBuilderExt`
+  with the `build(self, &ModuleParts) -> anyhow::Result<ModuleExt>` the generated build calls
+  (the one place `anyhow` is right, since ADR-0031 fixes the signature). A crate whose `src`
+  declares hand-written modules uses `--declarations`.
+
+`make` refuses a path whose file does not carry the generator's banner (it is hand-written, or the
+generator claims its path without a banner, as for an entity struct), a missing file, an extension
+file, and a path outside the crate. It never edits the generated file: the generator adds the
+declaration only when the extension exists, so `make` prints the step to run
+`metaphor schema generate`. The new file is added to `user_owned` unless a glob already covers it.
+
+---
+
+## make consumer
+
+An idempotent event consumer: the inbox claim and the effect in one transaction, committed after.
+
+| Argument | Required | Default | Description |
+|----------|:--------:|---------|-------------|
+| `name` | Yes | -- | Consumer name (e.g., `commission`) |
+| `-m`, `--module` | No | current crate | Target `libs/modules/<name>` crate |
+| `-e`, `--event` | Yes | -- | The event it consumes (e.g., `OrderPlaced`), made by `make event` |
+
+```bash
+metaphor-codegen make event OrderPlaced --entity Order
+metaphor-codegen make consumer commission --event OrderPlaced
+```
+
+**Writes:**
+```
+src/application/services/
+  commission_consumer.rs        # CommissionConsumer, the CommissionStore and CommissionDelivery ports,
+                                # CommissionError (Retry or Rejected), Handled (Applied or Duplicate)
+  commission_consumer_tests.rs  # on a fake ledger: first delivery, redelivery, a failed effect that
+                                # rolls the claim back, a rejected event
+src/infrastructure/persistence/
+  commission_consumer_store.rs  # the Postgres adapter: backbone_outbox::inbox::once and the effect on
+                                # one transaction, committed after
+```
+
+Delivery is at least once, so a redelivery finds the claim and skips the effect, and a failed
+effect rolls the claim back with it. The error follows the relay's rules: `Retry` becomes
+`OutboxError::Publish` (the row stays pending), `Rejected` becomes `OutboxError::Exhausted` (the row
+is marked dead, visible and re-emittable), and nothing is ever answered as `Ok` for a dropped
+effect. The effect in the adapter is a function that rejects every delivery until you write it,
+so an event is never claimed and dropped. `make` prints the remaining steps: write the effect, call
+the consumer from the relay's publish closure, and run `backbone_outbox::outbox::migrate` for the
+schema the adapter names. Needs `backbone-outbox`, `sqlx`, `async-trait`, `uuid` and `chrono`.
 
 ---
 
@@ -322,19 +515,44 @@ A timestamped migration with an up and a down file.
 |----------|:--------:|---------|-------------|
 | `name` | Yes | -- | Migration name (e.g., `create_payments_table`) |
 | `-m`, `--module` | No | current crate | Target `libs/modules/<name>` crate |
-| `--create` | No | -- | Table name for a `CREATE TABLE` migration |
+| `--create` | No | -- | Table name for a `CREATE TABLE` migration (`table` or `schema.table`) |
 | `--table` | No | -- | Table name for an `ALTER TABLE` migration |
+| `--rls` | No | -- | Fence the table with row-level security: `org`, `company` or `actor`. Needs `--create` or `--table` |
 
 ```bash
 metaphor-codegen make migration create_payments_table --create payments
 metaphor-codegen make migration add_email_to_users --table users
 metaphor-codegen make migration backfill_status
+metaphor-codegen make migration create_order_lines --create sales.order_lines --rls org
+metaphor-codegen make migration fence_notes --table notes --rls actor
 ```
 
 **Writes:** `migrations/<YYYYMMDDHHMMSS>_<name>.up.sql` and `.down.sql`. The `--create` variant
 makes a table with `id`, `name`, `created_at`, `updated_at`, `deleted_at` and a partial index for
-the live rows, and its down file drops them. A table that holds one tenant's rows also needs its
-owner column and a row-level-security policy; the template says so.
+the live rows, and its down file drops them.
+
+**With `--rls <fence>`** the table is fenced, with `ENABLE` **and** `FORCE ROW LEVEL SECURITY` and
+one `FOR ALL` policy named `<table>_<fence>_isolation` whose `USING` and `WITH CHECK` are the same
+expression, read from a request setting with `current_setting(..., true)` so a connection without
+the setting sees and writes nothing:
+
+| Fence | Column | Policy expression |
+|-------|--------|-------------------|
+| `org` | `org_unit_id` | `org_unit_id = ANY(string_to_array(current_setting('app.scope_unit_ids', true), ',')::uuid[])` |
+| `company` | `company_id` | `company_id = NULLIF(current_setting('app.company_id', true), '')::uuid` |
+| `actor` | `user_id` | `user_id = NULLIF(current_setting('app.actor', true), '')::uuid` |
+
+With `--create` the new table gets the fence column (`NOT NULL`) and an index on it; the down file
+drops the policy and the table. With `--table` the column must already exist (the migration does not
+add it); the up file adds the index, `ENABLE`, `FORCE` and the policy, and the down file drops the
+policy, runs `NO FORCE` and `DISABLE`, and drops the index. The down file turns security off, so
+use `--table --rls` for a table that had none.
+
+`make` runs no repository script. After writing a migration it prints the steps that apply: when
+the crate keeps a `migrations.manifest` it names the script that regenerates it (for example
+`scripts/gen-migration-manifest.sh`), and for a fenced table, when `scripts/rls_app_role.sql`
+exists, it says to run it again as the database owner so the application role is granted the new
+table.
 
 > For entity-aware migrations with fields mapped to SQL types, use
 > [`migration generate`](commands-migration.md#migration-generate).

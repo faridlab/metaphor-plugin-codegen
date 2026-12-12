@@ -53,7 +53,7 @@ pub struct WriteReport {
 pub fn write_all(root: &Path, files: &[PlannedFile]) -> Result<WriteReport> {
     let clashes: Vec<String> = files
         .iter()
-        .filter(|f| !f.keep_existing && root.join(&f.path).exists())
+        .filter(|f| !f.keep_existing && !f.replaces_existing && root.join(&f.path).exists())
         .map(|f| f.path.display().to_string())
         .collect();
     if !clashes.is_empty() {
@@ -67,7 +67,8 @@ pub fn write_all(root: &Path, files: &[PlannedFile]) -> Result<WriteReport> {
     let mut report = WriteReport::default();
     for planned in files {
         let target = root.join(&planned.path);
-        if planned.keep_existing && target.exists() {
+        let existed = target.exists();
+        if planned.keep_existing && existed {
             report.kept.push(planned.path.clone());
             continue;
         }
@@ -76,7 +77,11 @@ pub fn write_all(root: &Path, files: &[PlannedFile]) -> Result<WriteReport> {
         }
         fs::write(&target, &planned.content)
             .with_context(|| format!("writing {}", target.display()))?;
-        report.created.push(planned.path.clone());
+        if planned.replaces_existing && existed {
+            report.registered.push(planned.path.clone());
+        } else {
+            report.created.push(planned.path.clone());
+        }
         if !planned.registers.is_empty() {
             let dir = planned.path.parent().unwrap_or_else(|| Path::new(""));
             let made_module_file = register(root, dir, &planned.registers, &mut report)?;
@@ -100,7 +105,7 @@ enum Target {
     Generated(PathBuf),
 }
 
-fn has_banner(text: &str) -> bool {
+pub(super) fn has_banner(text: &str) -> bool {
     BANNER.as_ref().is_some_and(|banner| {
         text.lines()
             .take(HEADER_WINDOW_LINES)

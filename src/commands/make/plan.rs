@@ -9,9 +9,9 @@ use chrono::{DateTime, Utc};
 use std::path::{Path, PathBuf};
 
 use super::layout::Layout;
-use super::names::{to_snake_case, Names};
+use super::names::Names;
 use super::templates::{self, render, Template};
-use super::MakeAction;
+use super::{extension, hook_rule, shapes, MakeAction};
 
 /// One file a `make` command creates.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,20 +28,29 @@ pub struct PlannedFile {
     /// A support file shared by several scaffolds: left alone when it already exists, instead of
     /// being reported as a conflict.
     pub keep_existing: bool,
+    /// The file is an existing one with a change applied (a rule appended to a hook file): the
+    /// content is the whole new text, and it is written over the old one.
+    pub replaces_existing: bool,
 }
 
-fn file(template: &Template, dir: &Path, file_name: &str, values: &[(&str, &str)]) -> PlannedFile {
+pub(super) fn file_of(
+    template: &Template,
+    dir: &Path,
+    file_name: &str,
+    values: &[(&str, &str)],
+) -> PlannedFile {
     PlannedFile {
         template: template.id,
         path: dir.join(file_name),
         content: render(template, values),
         registers: Vec::new(),
         keep_existing: false,
+        replaces_existing: false,
     }
 }
 
 /// A source file that its folder's module file must declare.
-fn module_file(
+pub(super) fn module_file(
     template: &Template,
     dir: &Path,
     stem: &str,
@@ -49,17 +58,17 @@ fn module_file(
 ) -> PlannedFile {
     PlannedFile {
         registers: vec![format!("pub mod {stem};")],
-        ..file(template, dir, &format!("{stem}.rs"), values)
+        ..file_of(template, dir, &format!("{stem}.rs"), values)
     }
 }
 
 /// A unit-test file beside its source file; the source declares it, so it is not registered.
 fn tests_file(template: &Template, dir: &Path, stem: &str, values: &[(&str, &str)]) -> PlannedFile {
-    file(template, dir, &format!("{stem}_tests.rs"), values)
+    file_of(template, dir, &format!("{stem}_tests.rs"), values)
 }
 
 /// A source file with its sibling test file, both in `dir`.
-fn with_tests(
+pub(super) fn with_tests(
     (source, tests): (&Template, &Template),
     dir: &Path,
     stem: &str,
@@ -87,20 +96,49 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         MakeAction::Repository { name, database, .. } => plan_repository(name, database, layout),
         MakeAction::Handler { name, crud, .. } => plan_handler(name, *crud, layout),
         MakeAction::Aggregate { name, .. } => plan_aggregate(name, layout),
+        MakeAction::Refusal { name, .. } => shapes::plan_refusal(name, layout),
+        MakeAction::Ext {
+            path, declarations, ..
+        } => extension::plan_ext(layout.root(), path, *declarations),
+        MakeAction::HookRule {
+            file_stem,
+            id,
+            name,
+            error_code,
+            entity,
+            when,
+            ..
+        } => hook_rule::plan_hook_rule(
+            layout,
+            &hook_rule::Request {
+                stem: file_stem,
+                id,
+                name,
+                error_code,
+                entity: entity.as_deref(),
+                when,
+            },
+        ),
+        MakeAction::Consumer { name, event, .. } => shapes::plan_consumer(name, event, layout),
+        MakeAction::Flow {
+            name, entity, verb, ..
+        } => shapes::plan_flow(name, entity, verb, layout),
         MakeAction::Service { name, .. } => plan_service(name, layout),
         MakeAction::Event { name, entity, .. } => plan_event(name, entity.as_deref(), layout),
         MakeAction::Migration {
             name,
             create,
             table,
+            rls,
             ..
-        } => Ok(plan_migration(
+        } => plan_migration(
             name,
             create.as_deref(),
             table.as_deref(),
+            rls.as_deref(),
             layout,
             now,
-        )),
+        ),
         MakeAction::ValueObject { name, .. } => plan_value_object(name, layout),
         MakeAction::Specification { name, .. } => plan_specification(name, layout),
     }
@@ -256,15 +294,7 @@ fn plan_repository(name: &str, database: &str, layout: &Layout) -> Result<Vec<Pl
     ];
     let persistence = layout.persistence();
     let stem = format!("{}_repository", n.snake);
-    // The error type every port returns, and the conversion from the database's error, are shared
-    // by all repositories: written once, then left alone.
-    let shared =
-        |template: &Template, dir: &Path, name: &str, registers: Vec<String>| PlannedFile {
-            registers,
-            keep_existing: true,
-            ..file(template, dir, name, &values)
-        };
-    Ok(vec![
+    let mut files = vec![
         module_file(&templates::REPOSITORY_TRAIT, &ports, &stem, &values),
         module_file(
             &templates::REPOSITORY_POSTGRES,
@@ -272,9 +302,28 @@ fn plan_repository(name: &str, database: &str, layout: &Layout) -> Result<Vec<Pl
             &stem,
             &values,
         ),
+    ];
+    files.extend(shared_repository_files(&ports, &persistence, &values));
+    Ok(files)
+}
+
+/// The error type every port returns, and the conversion from the database's error, are shared
+/// by all repositories: written once, then left alone.
+pub(super) fn shared_repository_files(
+    ports: &Path,
+    persistence: &Path,
+    values: &[(&str, &str)],
+) -> Vec<PlannedFile> {
+    let shared =
+        |template: &Template, dir: &Path, name: &str, registers: Vec<String>| PlannedFile {
+            registers,
+            keep_existing: true,
+            ..file_of(template, dir, name, values)
+        };
+    vec![
         shared(
             &templates::REPOSITORY_ERROR,
-            &ports,
+            ports,
             "repository_error.rs",
             vec![
                 "pub mod repository_error;".to_string(),
@@ -283,53 +332,228 @@ fn plan_repository(name: &str, database: &str, layout: &Layout) -> Result<Vec<Pl
         ),
         shared(
             &templates::REPOSITORY_ERROR_TESTS,
-            &ports,
+            ports,
             "repository_error_tests.rs",
             Vec::new(),
         ),
         shared(
             &templates::REPOSITORY_ERROR_EDGE,
-            &persistence,
+            persistence,
             "repository_error_edge.rs",
             vec!["mod repository_error_edge;".to_string()],
         ),
-    ])
+    ]
+}
+
+/// A fence for `--rls`: the column it reads, the setting the request connection carries, and the
+/// policy expression over them.
+struct Fence {
+    name: &'static str,
+    column: &'static str,
+    variable: &'static str,
+    expression: &'static str,
+}
+
+fn fence_named(name: &str) -> Result<Fence> {
+    match name {
+        "org" => Ok(Fence {
+            name: "org",
+            column: "org_unit_id",
+            variable: "app.scope_unit_ids",
+            expression: "org_unit_id = ANY(string_to_array(current_setting('app.scope_unit_ids', true), ',')::uuid[])",
+        }),
+        "company" => Ok(Fence {
+            name: "company",
+            column: "company_id",
+            variable: "app.company_id",
+            expression: "company_id = NULLIF(current_setting('app.company_id', true), '')::uuid",
+        }),
+        "actor" => Ok(Fence {
+            name: "actor",
+            column: "user_id",
+            variable: "app.actor",
+            expression: "user_id = NULLIF(current_setting('app.actor', true), '')::uuid",
+        }),
+        other => bail!("fence '{other}' is not known: use org, company or actor"),
+    }
+}
+
+/// A table as `table` or `schema.table`, each part in snake case.
+fn table_parts(table: &str) -> Result<(Option<String>, String)> {
+    let mut parts = table.split('.');
+    let (first, second, rest) = (parts.next(), parts.next(), parts.next());
+    let usable = |p: &str| Names::parse(p).map(|n| n.snake);
+    match (first, second, rest) {
+        (Some(t), None, None) => Ok((None, usable(t)?)),
+        (Some(s), Some(t), None) => Ok((Some(usable(s)?), usable(t)?)),
+        _ => bail!("'{table}' is not a table name: write `table` or `schema.table`"),
+    }
 }
 
 fn plan_migration(
     name: &str,
     create: Option<&str>,
     table: Option<&str>,
+    rls: Option<&str>,
     layout: &Layout,
     now: DateTime<Utc>,
-) -> Vec<PlannedFile> {
+) -> Result<Vec<PlannedFile>> {
     let migration = format!("{}_{name}", now.format("%Y%m%d%H%M%S"));
     let dir = layout.migrations();
-    let (up, down, table_name) = match (create, table) {
-        (Some(t), _) => (
+    let target = create.or(table);
+    let (schema, bare) = match target {
+        Some(t) => {
+            let (schema, bare) = table_parts(t)?;
+            (schema, bare)
+        }
+        None => (None, String::new()),
+    };
+    let reference = schema
+        .as_ref()
+        .map_or_else(|| bare.clone(), |s| format!("{s}.{bare}"));
+    let schema_dot = schema.map_or_else(String::new, |s| format!("{s}."));
+    let fence = match rls {
+        Some(f) => Some(fence_named(f)?),
+        None => None,
+    };
+    if fence.is_some() && target.is_none() {
+        bail!("--rls needs the table: add --create <table> for a new one or --table <table> for one that exists");
+    }
+    let (up, down) = match (create.is_some(), target.is_some(), fence.is_some()) {
+        (true, _, true) => (
+            &templates::MIGRATION_RLS_CREATE_UP,
+            &templates::MIGRATION_RLS_CREATE_DOWN,
+        ),
+        (false, true, true) => (
+            &templates::MIGRATION_RLS_ALTER_UP,
+            &templates::MIGRATION_RLS_ALTER_DOWN,
+        ),
+        (true, _, false) => (
             &templates::MIGRATION_CREATE_UP,
             &templates::MIGRATION_CREATE_DOWN,
-            Some(to_snake_case(t)),
         ),
-        (None, Some(t)) => (
+        (false, true, false) => (
             &templates::MIGRATION_ALTER_UP,
             &templates::MIGRATION_ALTER_DOWN,
-            Some(to_snake_case(t)),
         ),
-        (None, None) => (
+        (false, false, _) => (
             &templates::MIGRATION_PLAIN_UP,
             &templates::MIGRATION_PLAIN_DOWN,
-            None,
         ),
     };
-    let table_name = table_name.unwrap_or_default();
+    let fence_values = fence.as_ref();
     let values = [
         ("MIGRATION_NAME", migration.as_str()),
         ("MIGRATION_DESCRIPTION", name),
-        ("TABLE_NAME", table_name.as_str()),
+        ("TABLE_NAME", bare.as_str()),
+        ("TABLE_REF", reference.as_str()),
+        ("SCHEMA_DOT", schema_dot.as_str()),
+        ("FENCE_NAME", fence_values.map_or("", |f| f.name)),
+        ("FENCE_COLUMN", fence_values.map_or("", |f| f.column)),
+        ("FENCE_VARIABLE", fence_values.map_or("", |f| f.variable)),
+        (
+            "FENCE_EXPRESSION",
+            fence_values.map_or("", |f| f.expression),
+        ),
     ];
+    Ok(vec![
+        file_of(up, &dir, &format!("{migration}.up.sql"), &values),
+        file_of(down, &dir, &format!("{migration}.down.sql"), &values),
+    ])
+}
+
+/// Steps `make` does not take for you, to print after the files are written: wiring that differs
+/// per repository, or a script that regenerates a manifest.
+#[must_use]
+pub fn follow_up(action: &MakeAction, layout: &Layout) -> Vec<String> {
+    match action {
+        MakeAction::Ext { path, .. } => vec![format!(
+            "run `metaphor schema generate` so {path} declares its extension: the generator adds \
+             that line only once the extension file exists, and a generated file is never edited by hand"
+        )],
+        MakeAction::Flow { name, verb, .. } => {
+            let mut steps = flow_follow_up(name, verb, layout);
+            steps.push(ROUTE_AUTH_STEP.to_string());
+            steps
+        }
+        MakeAction::Handler { .. } => vec![ROUTE_AUTH_STEP.to_string()],
+        MakeAction::Consumer { name, event, .. } => {
+            let (Ok(n), Ok(e)) = (Names::parse(name), Names::parse(event)) else {
+                return Vec::new();
+            };
+            vec![
+                format!(
+                    "write the effect in {snake}_consumer_store.rs (until then every delivery is rejected and marked dead, never dropped)",
+                    snake = n.snake
+                ),
+                format!(
+                    "call `{snake}_consumer(pool).handle(&event)` from the relay's publish closure, with the {event} rebuilt from the delivered record, and return its error as `OutboxError::from(error)`: Retry keeps the row pending, Rejected marks it dead",
+                    snake = n.snake,
+                    event = e.pascal
+                ),
+                "run `backbone_outbox::outbox::migrate` for the schema INBOX_SCHEMA names, so inbox_consumed exists".to_string(),
+            ]
+        }
+        MakeAction::Migration { rls, .. } => migration_follow_up(layout.root(), rls.is_some()),
+        _ => Vec::new(),
+    }
+}
+
+/// After a migration: regenerate the manifest the repository keeps of its up files, and, for a
+/// fenced table, grant the application role. `make` prints the steps and runs no repository script.
+fn migration_follow_up(root: &Path, fenced: bool) -> Vec<String> {
+    let mut steps = Vec::new();
+    if root.join("migrations.manifest").is_file() {
+        let script = if root.join("scripts/gen-migration-manifest.sh").is_file() {
+            "scripts/gen-migration-manifest.sh"
+        } else {
+            "the script that regenerates it"
+        };
+        steps.push(format!(
+            "migrations.manifest lists every up file this service expects applied: run {script} so it names the new one"
+        ));
+    }
+    if fenced && root.join("scripts/rls_app_role.sql").is_file() {
+        steps.push(
+            "after applying the migration, run scripts/rls_app_role.sql again as the database owner so the application role is granted the new table"
+                .to_string(),
+        );
+    }
+    steps
+}
+
+/// How a flow joins the router: the line to add differs per repository, so `make` prints it.
+fn flow_follow_up(name: &str, verb: &str, layout: &Layout) -> Vec<String> {
+    let Ok(n) = Names::parse(name) else {
+        return Vec::new();
+    };
+    let handlers = layout.handlers();
+    let services = layout.application_services();
+    let persistence = layout.persistence();
+    let module = |dir: &Path| {
+        dir.strip_prefix("src")
+            .unwrap_or(dir)
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("::")
+    };
     vec![
-        file(up, &dir, &format!("{migration}.up.sql"), &values),
-        file(down, &dir, &format!("{migration}.down.sql"), &values),
+        format!(
+            "mount the routes where the other /v1 routes are merged (the router differs per repository, so make does not edit it): `.merge(crate::{h}::{s}_handler::routes(std::sync::Arc::new(crate::{a}::{s}_service::{p}Service::new(std::sync::Arc::new(crate::{i}::{s}_repository::{p}RepositoryImpl::new(pool.clone()))))))`",
+            h = module(&handlers),
+            a = module(&services),
+            i = module(&persistence),
+            s = n.snake,
+            p = n.pascal,
+        ),
+        format!(
+            "adjust the SQL in {s}_repository.rs to the real table and columns, and replace the {verb} rule in the domain file ({s}.rs) with the domain's own",
+            s = n.snake,
+        ),
     ]
 }
+
+/// A route is a decision about who may call it, which no template can make. The schema tool's
+/// `doctor` reports each route until the decision is written down.
+const ROUTE_AUTH_STEP: &str = "decide who may call each route: `metaphor schema doctor` reports a route until it is wrapped in `guarded(route, \"<entity>:<verb>\")` (backbone_core::http::guarded), or carries `// unguarded: <why>` on or above its `.route(` line";

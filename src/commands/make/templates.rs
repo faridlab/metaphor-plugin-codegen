@@ -30,6 +30,32 @@ pub(crate) const QUERY_TESTS: Template = template!("query/{{QUERY_NAME_SNAKE}}_t
 pub(crate) const AGGREGATE: Template = template!("aggregate/{{AGGREGATE_NAME_SNAKE}}.rs");
 pub(crate) const AGGREGATE_TESTS: Template =
     template!("aggregate/{{AGGREGATE_NAME_SNAKE}}_tests.rs");
+pub(crate) const REFUSAL: Template = template!("refusal/{{REFUSAL_NAME_SNAKE}}_refusal.rs");
+pub(crate) const REFUSAL_TESTS: Template =
+    template!("refusal/{{REFUSAL_NAME_SNAKE}}_refusal_tests.rs");
+pub(crate) const EXT_MOD: Template = template!("ext/mod.ext.rs");
+pub(crate) const EXT_ITEM: Template = template!("ext/{{EXT_STEM}}.ext.rs");
+pub(crate) const EXT_LIB: Template = template!("ext/lib.ext.rs");
+pub(crate) const HOOK_RULE: Template = template!("hook_rule/rule.yaml");
+pub(crate) const HOOK_FILE: Template = template!("hook_rule/hook_file.yaml");
+pub(crate) const CONSUMER: Template = template!("consumer/{{CONSUMER_NAME_SNAKE}}_consumer.rs");
+pub(crate) const CONSUMER_TESTS: Template =
+    template!("consumer/{{CONSUMER_NAME_SNAKE}}_consumer_tests.rs");
+pub(crate) const CONSUMER_STORE: Template =
+    template!("consumer/{{CONSUMER_NAME_SNAKE}}_consumer_store.rs");
+pub(crate) const FLOW_DOMAIN: Template = template!("flow/{{FLOW_NAME_SNAKE}}.rs");
+pub(crate) const FLOW_DOMAIN_TESTS: Template = template!("flow/{{FLOW_NAME_SNAKE}}_tests.rs");
+pub(crate) const FLOW_PORT: Template = template!("flow/{{FLOW_NAME_SNAKE}}_repository.rs");
+pub(crate) const FLOW_PORT_TESTS: Template =
+    template!("flow/{{FLOW_NAME_SNAKE}}_repository_tests.rs");
+pub(crate) const FLOW_ADAPTER: Template =
+    template!("flow/postgres_{{FLOW_NAME_SNAKE}}_repository.rs");
+pub(crate) const FLOW_SERVICE: Template = template!("flow/{{FLOW_NAME_SNAKE}}_service.rs");
+pub(crate) const FLOW_SERVICE_TESTS: Template =
+    template!("flow/{{FLOW_NAME_SNAKE}}_service_tests.rs");
+pub(crate) const FLOW_HANDLER: Template = template!("flow/{{FLOW_NAME_SNAKE}}_handler.rs");
+pub(crate) const FLOW_HANDLER_TESTS: Template =
+    template!("flow/{{FLOW_NAME_SNAKE}}_handler_tests.rs");
 pub(crate) const SERVICE: Template = template!("service/{{SERVICE_NAME_SNAKE}}.rs");
 pub(crate) const SERVICE_TESTS: Template = template!("service/{{SERVICE_NAME_SNAKE}}_tests.rs");
 pub(crate) const EVENT: Template = template!("event/{{EVENT_NAME_SNAKE}}.rs");
@@ -63,6 +89,10 @@ pub(crate) const MIGRATION_CREATE_UP: Template =
 pub(crate) const MIGRATION_CREATE_DOWN: Template =
     template!("migration/create_{{TABLE_NAME}}.down.sql");
 pub(crate) const MIGRATION_ALTER_UP: Template = template!("migration/alter_{{TABLE_NAME}}.up.sql");
+pub(crate) const MIGRATION_RLS_CREATE_UP: Template = template!("migration/rls_create.up.sql");
+pub(crate) const MIGRATION_RLS_CREATE_DOWN: Template = template!("migration/rls_create.down.sql");
+pub(crate) const MIGRATION_RLS_ALTER_UP: Template = template!("migration/rls_alter.up.sql");
+pub(crate) const MIGRATION_RLS_ALTER_DOWN: Template = template!("migration/rls_alter.down.sql");
 pub(crate) const MIGRATION_ALTER_DOWN: Template =
     template!("migration/alter_{{TABLE_NAME}}.down.sql");
 
@@ -76,6 +106,25 @@ pub fn all() -> &'static [Template] {
         QUERY_TESTS,
         AGGREGATE,
         AGGREGATE_TESTS,
+        REFUSAL,
+        REFUSAL_TESTS,
+        EXT_MOD,
+        EXT_ITEM,
+        EXT_LIB,
+        HOOK_RULE,
+        HOOK_FILE,
+        CONSUMER,
+        CONSUMER_TESTS,
+        CONSUMER_STORE,
+        FLOW_DOMAIN,
+        FLOW_DOMAIN_TESTS,
+        FLOW_PORT,
+        FLOW_PORT_TESTS,
+        FLOW_ADAPTER,
+        FLOW_SERVICE,
+        FLOW_SERVICE_TESTS,
+        FLOW_HANDLER,
+        FLOW_HANDLER_TESTS,
         SERVICE,
         SERVICE_TESTS,
         EVENT,
@@ -99,6 +148,10 @@ pub fn all() -> &'static [Template] {
         MIGRATION_CREATE_DOWN,
         MIGRATION_ALTER_UP,
         MIGRATION_ALTER_DOWN,
+        MIGRATION_RLS_CREATE_UP,
+        MIGRATION_RLS_CREATE_DOWN,
+        MIGRATION_RLS_ALTER_UP,
+        MIGRATION_RLS_ALTER_DOWN,
     ]
 }
 

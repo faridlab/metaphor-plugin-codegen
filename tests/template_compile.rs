@@ -27,6 +27,7 @@ publish = false
 async-trait = "0.1"
 axum = "0.7"
 backbone-orm = "3"
+backbone-outbox = "3"
 chrono = { version = "0.4", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -42,10 +43,10 @@ tokio = { version = "1", features = ["macros", "rt"] }
 const LIB: &str =
     "pub mod application;\npub mod domain;\npub mod infrastructure;\npub mod presentation;\n";
 const MODULES: [(&str, &str); 4] = [
-    ("src/application/mod.rs", "pub mod commands;\npub mod queries;\n"),
+    ("src/application/mod.rs", "pub mod commands;\npub mod queries;\npub mod services;\n"),
     (
         "src/domain/mod.rs",
-        "pub mod aggregates;\npub mod events;\npub mod repositories;\npub mod services;\npub mod specifications;\npub mod value_objects;\n",
+        "pub mod aggregates;\npub mod entities;\npub mod events;\npub mod repositories;\npub mod services;\npub mod specifications;\npub mod value_objects;\n",
     ),
     ("src/infrastructure/mod.rs", "pub mod persistence;\n"),
     ("src/presentation/mod.rs", "pub mod http;\n"),
@@ -83,6 +84,21 @@ fn actions() -> Vec<MakeAction> {
             name: s("Gadget"),
             module: None,
             crud: true,
+        },
+        MakeAction::Flow {
+            name: s("Invoice"),
+            module: None,
+            entity: s("Invoice"),
+            verb: s("set_line"),
+        },
+        MakeAction::Refusal {
+            name: s("Parcel"),
+            module: None,
+        },
+        MakeAction::Consumer {
+            name: s("Commission"),
+            module: None,
+            event: s("WidgetCreated"),
         },
         MakeAction::Aggregate {
             name: s("Widget"),
