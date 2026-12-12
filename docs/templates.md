@@ -19,73 +19,71 @@ All templates are stored under `src/templates/`:
 
 ```
 src/templates/
-  module/              # Module (bounded context) scaffold
-  app/                 # Application scaffold (Clean Architecture)
-  crud/                # CRUD operation templates
-  aggregate/           # Aggregate root templates
-  make/                # Make command templates
-    command/           # CQRS command templates
-    query/             # CQRS query templates
-    repository/        # Repository trait + implementation templates
-    handler/           # HTTP handler templates
-    service/           # Domain service templates
-    event/             # Domain event templates (.proto + .rs)
-    value_object/      # Value object templates (.proto + .rs)
-    specification/     # Specification templates
-    migration/         # Migration SQL templates
-  jobs/                # Background job templates
+  module/              # legacy module scaffold (dead: `module create` clones a skeleton)
+  app/                 # legacy application scaffold (dead: `apps generate` clones a skeleton)
+  crud/                # legacy CRUD templates (dead)
+  jobs/                # legacy background job templates (dead)
+  make/                # the live templates, one folder per `make` command
+    aggregate/         # aggregate root + tests
+    command/           # CQRS command + tests
+    query/             # CQRS query + tests
+    repository/        # repository port, Postgres implementation, shared error + conversion
+    handler/           # HTTP handler (plain and --crud) + tests
+    service/           # domain service + tests
+    event/             # domain event + tests
+    value_object/      # value object + tests
+    specification/     # specification + tests
+    migration/         # migration SQL
 ```
 
-Additionally, the `make` commands load templates from:
-```
-crates/metaphor-cli/src/templates/make/
-```
+Only `make/` is live. The `make` templates are **embedded in the binary** with `include_str!`
+(`src/commands/make/templates.rs`), so `make` needs no template files at runtime and works from any
+directory. Adding a file under `src/templates/make/` without listing it there fails the conformance
+test.
 
 ---
 
 ## Simple Placeholder Replacement
 
-Used by all `make` commands. Templates contain `{{PLACEHOLDER}}` markers that are replaced with actual values via a `HashMap<String, String>`.
+Used by all `make` commands. Templates contain `{{PLACEHOLDER}}` markers that are replaced with
+actual values.
 
 ### How It Works
 
-1. Template is loaded from disk as a string
-2. A `HashMap` of placeholder-to-value mappings is created
-3. Each placeholder is replaced using `String::replace()`
-4. The processed content is written to the output file
-5. Optionally, `mod.rs` is updated with a `pub mod` declaration
+1. The command parses the name into its spellings (`Names`: Pascal, snake, plural, words).
+2. `plan` (in `src/commands/make/plan.rs`) renders each template with `templates::render`, which
+   replaces `{{KEY}}` with the value, and works out where each file goes (`Layout`). Nothing is
+   written yet.
+3. `write_all` refuses when any target file exists, then writes the files and adds
+   `pub mod <name>;` to the folder's `mod.ext.rs` (when it exists) or `mod.rs`.
 
-### Template Loading
+Because `plan` is pure, the conformance test renders every command through the same function the
+command runs.
 
-Templates are loaded from the make templates directory:
+### The conformance test
 
-```rust
-// Template path: crates/metaphor-cli/src/templates/make/<type>/<filename>
-let template = load_template("command", "{{COMMAND_NAME_SNAKE}}.rs")?;
+`tests/template_conformance.rs` renders **every** command with two sample names and checks the output:
+no leftover `{{`; every `.rs` file parses (`rustfmt`); no `anyhow`, clock, `sqlx`, `axum`,
+`reqwest` or `std::env` in domain and application code; no `unwrap`, `expect`, `panic!`, `todo!`,
+`unimplemented!`, `dbg!`, `unwrap_or_default` or `let _ =` outside `*_tests.rs`; no `as` numeric
+casts; every `#[allow]` has a `reason`; no inline `mod tests { }`, and each declared `_tests.rs`
+sibling is written; every public error enum has `Display` and `std::error::Error`; doc comments
+on public items, with `# Errors` on a function that returns a `Result`; the Postgres repository
+uses the org-fenced helpers and no direct pool query; the handler maps 400, 409 and 404 with a
+stable `code`; no product names, session jargon or generator banner. It also fails for a template
+file that is not embedded or that no command renders. It runs in about two seconds.
+
+`tests/template_compile.rs` is an `#[ignore]` test for the weekly run: it writes every command's
+output into a throwaway crate that depends on the released Backbone crates, then runs `cargo fmt`,
+`cargo clippy --all-targets` with the pedantic and panic lints as errors, and `cargo test`:
+
+```bash
+cargo test --test template_conformance                       # per change
+cargo test --test template_compile -- --ignored --nocapture  # weekly
 ```
 
-### Placeholder Processing
-
-```rust
-let mut replacements = HashMap::new();
-replacements.insert("{{COMMAND_NAME}}".to_string(), "CreatePayment".to_string());
-replacements.insert("{{COMMAND_NAME_SNAKE}}".to_string(), "create_payment".to_string());
-replacements.insert("{{ENTITY_NAME}}".to_string(), "Payment".to_string());
-
-let content = process_template(&template, &replacements);
-```
-
-### mod.rs Auto-Update
-
-When a file is generated, the `mod.rs` in the same directory can be automatically updated:
-
-```rust
-// Adds this line to mod.rs if not already present:
-// pub mod create_payment;
-write_generated_file(&output_path, &content, true, "create_payment")?;
-```
-
-If `mod.rs` doesn't exist, it is created with a header comment.
+When a correction to generated code comes up, change the template and, if the mistake could come
+back, the check that would have caught it.
 
 ---
 
@@ -257,15 +255,14 @@ Simple English pluralization rules:
 
 ---
 
-## Template Directories Reference
+## Template Directories Reference (dead code)
+
+The `make` templates no longer use a path helper: they are embedded.
 
 | Function | Returns |
 |----------|---------|
 | `get_module_template_dir()` | `crates/metaphor-cli/src/templates/module/` |
-| `get_entity_template_dir()` | `crates/metaphor-cli/src/templates/entity/` |
 | `get_crud_template_dir()` | `crates/metaphor-cli/src/templates/crud/` |
-| `get_aggregate_template_dir()` | `crates/metaphor-cli/src/templates/aggregate/` |
-| `get_make_template_dir()` | `crates/metaphor-cli/src/templates/make/` |
 
 ---
 
