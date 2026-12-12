@@ -606,6 +606,41 @@ types were removed because nothing used them.
 
 ---
 
+## make patterns
+
+The pattern library: one Markdown page per `make` command, rendered from the command's own
+templates, so a page cannot drift from what the command writes.
+
+| Argument | Required | Default | Description |
+|----------|:--------:|---------|-------------|
+| `--out` | Yes | -- | The folder the pages are written to (or compared with, under `--check`) |
+| `--check` | No | `false` | Render in memory and exit non-zero, naming each page that is missing, differs, or has no pattern behind it |
+
+```bash
+metaphor-codegen make patterns --out docs/handbook/patterns          # write the pages
+metaphor-codegen make patterns --out docs/handbook/patterns --check  # fail when a page is out of date
+```
+
+Each page holds, in order: the hand-written intro (`src/templates/make/<command>/PATTERN.md`,
+embedded in the binary), the exact command line, every file the command writes rendered with the
+sample names and shown as fenced code with its path as the caption, and the steps `make` prints
+for you to take. A command with variants (a plain and a `--crud` handler, a migration with and
+without `--rls`) shows each. `README.md` is the index: every pattern with its command and the
+first sentence of its "Use it when".
+
+An intro has a one-line title, "Use it when" and "Not when" (one short paragraph each), "The rules
+it embodies" (cited by code, `NS01` to `NS12` or an ADR number, each linked to its text in the
+handbook), and "The wrong version": a short snippet of the mistake the template prevents, with
+the rule it breaks. Intros are product-neutral. Adding a command means adding its `PATTERN.md`
+and a `Pattern` entry in `src/commands/make/patterns.rs`; a test fails when a command folder has
+no intro.
+
+The output is deterministic (fixed sample names, a fixed time for migrations, a fixed sample
+crate for the commands that read the disk), so `--check` is exact. Wire it where the repository
+runs its per-change checks.
+
+---
+
 ## Removed
 
 - `make repository --database mongodb` and its template.
