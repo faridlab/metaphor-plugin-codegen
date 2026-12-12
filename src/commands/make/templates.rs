@@ -41,6 +41,9 @@ pub const VALUE_OBJECT_TESTS: Template =
 pub const REPOSITORY_TRAIT: Template = template!("repository/{{ENTITY_NAME_SNAKE}}_repository.rs");
 pub const REPOSITORY_POSTGRES: Template =
     template!("repository/postgres_{{ENTITY_NAME_SNAKE}}_repository.rs");
+pub const REPOSITORY_ERROR: Template = template!("repository/repository_error.rs");
+pub const REPOSITORY_ERROR_TESTS: Template = template!("repository/repository_error_tests.rs");
+pub const REPOSITORY_ERROR_EDGE: Template = template!("repository/repository_error_edge.rs");
 pub const HANDLER: Template = template!("handler/{{HANDLER_NAME_SNAKE}}_handler.rs");
 pub const HANDLER_CRUD: Template = template!("handler/{{HANDLER_NAME_SNAKE}}_crud_handler.rs");
 pub const MIGRATION_PLAIN_UP: Template = template!("migration/{{MIGRATION_NAME}}.up.sql");
@@ -70,6 +73,9 @@ pub fn all() -> &'static [Template] {
         VALUE_OBJECT_TESTS,
         REPOSITORY_TRAIT,
         REPOSITORY_POSTGRES,
+        REPOSITORY_ERROR,
+        REPOSITORY_ERROR_TESTS,
+        REPOSITORY_ERROR_EDGE,
         HANDLER,
         HANDLER_CRUD,
         MIGRATION_PLAIN_UP,

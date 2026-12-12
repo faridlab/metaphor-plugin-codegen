@@ -465,7 +465,7 @@ fn check_infrastructure(f: &PlannedFile, found: &mut Found) {
         return;
     }
     let code = blank(&f.content, true);
-    if !code.contains("sqlx") {
+    if !re(r"sqlx\s*::\s*query").is_match(&code) {
         return;
     }
     let uses_scoped = [

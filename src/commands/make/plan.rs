@@ -199,23 +199,55 @@ fn plan_repository(name: &str, database: &str, layout: &Layout) -> Result<Vec<Pl
         bail!("database '{database}' is not supported: make repository writes a Postgres implementation");
     }
     let n = Names::parse(name)?;
+    let ports = layout.repositories();
+    let ports_module = ports.file_name().map_or_else(
+        || "repositories".to_string(),
+        |f| f.to_string_lossy().into_owned(),
+    );
     let values = [
         ("ENTITY_NAME", n.pascal.as_str()),
         ("ENTITY_NAME_SNAKE", n.snake.as_str()),
         ("COLLECTION", n.plural.as_str()),
+        ("REPOSITORIES_MOD", ports_module.as_str()),
     ];
+    let persistence = layout.persistence();
+    let stem = format!("{}_repository", n.snake);
+    // The error type every port returns, and the conversion from the database's error, are shared
+    // by all repositories: written once, then left alone.
+    let shared =
+        |template: &Template, dir: &Path, name: &str, registers: Vec<String>| PlannedFile {
+            registers,
+            keep_existing: true,
+            ..file(template, dir, name, &values)
+        };
     Ok(vec![
-        module_file(
-            &templates::REPOSITORY_TRAIT,
-            &layout.repositories(),
-            &format!("{}_repository", n.snake),
-            &values,
-        ),
+        module_file(&templates::REPOSITORY_TRAIT, &ports, &stem, &values),
         module_file(
             &templates::REPOSITORY_POSTGRES,
-            &layout.persistence(),
-            &format!("postgres_{}_repository", n.snake),
+            &persistence,
+            &stem,
             &values,
+        ),
+        shared(
+            &templates::REPOSITORY_ERROR,
+            &ports,
+            "repository_error.rs",
+            vec![
+                "pub mod repository_error;".to_string(),
+                "pub use repository_error::{RepoResult, RepositoryError};".to_string(),
+            ],
+        ),
+        shared(
+            &templates::REPOSITORY_ERROR_TESTS,
+            &ports,
+            "repository_error_tests.rs",
+            Vec::new(),
+        ),
+        shared(
+            &templates::REPOSITORY_ERROR_EDGE,
+            &persistence,
+            "repository_error_edge.rs",
+            vec!["mod repository_error_edge;".to_string()],
         ),
     ])
 }
