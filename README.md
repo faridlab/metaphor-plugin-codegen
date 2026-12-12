@@ -42,7 +42,7 @@ metaphor-codegen migration run --module payments
 
 | Command | Subcommands | Description | Documentation |
 |---------|:-----------:|-------------|---------------|
-| `make` | 12 | Laravel-style scaffolding for DDD components | [commands-make.md](docs/commands-make.md) |
+| `make` | 13 | Laravel-style scaffolding for DDD components | [commands-make.md](docs/commands-make.md) |
 | `module` | 6 | Bounded context module management | [commands-module.md](docs/commands-module.md) |
 | `apps` | 3 | Application generation with Clean Architecture | [commands-apps.md](docs/commands-apps.md) |
 | `proto` | 2 | Protocol Buffer operations | [commands-proto.md](docs/commands-proto.md) |

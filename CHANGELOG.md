@@ -5,6 +5,61 @@ All notable changes to `metaphor-codegen` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `metaphor make` works in a single-crate repository. It used to look for `libs/modules/<module>`
+  and for template files under `crates/metaphor-cli/src/templates/make`, and failed with "Module
+  not found" or "Template not found" everywhere else. It now scaffolds into the crate in the
+  current directory (a `Cargo.toml` with a `[package]`), or into `libs/modules/<module>` when that
+  exists; `--module` is optional, and a missing crate is a clear error. The templates are embedded
+  in the binary, so no template files are read at runtime.
+
+### Changed
+
+- `make` never overwrites a file: when any target exists it stops before writing and lists them.
+  A new file is added to the folder's `mod.ext.rs` when the folder has one (so a crate whose
+  `mod.rs` is generated is not edited), otherwise to `mod.rs`. A folder the crate already has
+  (`repositories` or `repository`, `services` or `service`, ...) is used in place of the default.
+- The templates follow the house Rust rules, and each one ships its tests in a sibling
+  `<name>_tests.rs` file that `make` also writes:
+  - `value-object`: a private field, `parse` returning `Result<Self, NameError>`, and a
+    hand-written error enum with `Display`, `std::error::Error` and a stable `code()`, instead of
+    `anyhow` and an inline test module.
+  - `command`, `query`, `service`, `spec`: typed errors, ports instead of canned success answers,
+    validated paging, doc comments on every public item; the service is pure; the specification
+    drops the unused `And`, `Or` and `Not` wrapper types.
+  - `event`: `new` takes `event_id` and `occurred_at` from the caller instead of reading the clock,
+    and the `anyhow` handler trait is gone.
+  - `repository`: the port returns the house `RepoResult` and the implementation
+    (`<name>_repository.rs`, `<Name>RepositoryImpl`) runs every query through the org-fenced
+    helpers of `backbone_orm::org_scope`. The shared `repository_error.rs` and
+    `repository_error_edge.rs` are written when missing.
+  - `handler`: one error shape with a stable code (400 bad input, 404 outside the caller's scope,
+    409 refusing state, 503, 500 with the detail logged only) over an application port, instead of
+    canned data.
+  - `migration --create`: only the columns the repository template reads, with a partial index.
+- Unit tests for name handling and for folder, registration and overwrite behaviour, and
+  `tests/template_conformance.rs`, which renders every command and fails when a template teaches a
+  rule violation (about two seconds). `tests/template_compile.rs` is an ignored test for the
+  weekly run: it builds all generated code against the released Backbone crates and runs clippy
+  (pedantic) and the generated tests.
+
+### Added
+
+- `make aggregate <Name>`: an aggregate root that is handed its id and the time (`now`) instead of
+  reading the clock, with a typed error, recorded events and tests. It replaces the unused
+  `src/templates/aggregate/` set, which read `Utc::now()` inside the aggregate.
+
+### Removed
+
+- The MongoDB repository template; `make repository --database` accepts only `postgres`.
+- Every domain `.proto` template: the Protocol Buffer files `make value-object` and `make event`
+  wrote, and the unused `aggregate/`, `entity/` and legacy `module/proto/domain` templates.
+  `module create` and `apps generate` clone their skeleton repositories and never read these, so no
+  `.proto` template is kept.
+
 ## [0.2.6]
 
 ### Changed

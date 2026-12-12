@@ -169,11 +169,10 @@ string-stamping — no template engine involved.
 
 ### Dead code to be aware of
 
-`template_processor.rs` carries `get_module_template_dir()` / `get_entity_template_dir()` /
-`get_crud_template_dir()` / `get_aggregate_template_dir()`, all pointing at a legacy
+`template_processor.rs` carries `get_module_template_dir()` / `get_crud_template_dir()`, both pointing at a legacy
 `crates/metaphor-cli/src/templates/…` path that predates this crate's extraction. They are unused
-(`#![allow(dead_code)]`). Don't build new features on them — if you need the make-template dir,
-resolve it relative to this crate. This is cleanup debt, flagged here so you don't mistake it for
+(`#![allow(dead_code)]`). Don't build new features on them: the `make` templates are embedded in
+the binary (`src/commands/make/templates.rs`) and need no path. This is cleanup debt, flagged here so you don't mistake it for
 live wiring.
 
 The `src/templates/app/` tree is likewise dead as of v0.2.0: `apps generate` clones the
@@ -185,24 +184,28 @@ v0.1.8 — outstanding cleanup, not live wiring.
 Say you want `metaphor-codegen make projection <Name> --module <m>` to scaffold a read-model
 projection. The pattern for any new `make` target:
 
-1. **Add the template.** Create `src/templates/make/projection/{{ENTITY_NAME_SNAKE}}_projection.rs`
-   using only `{{…}}` placeholders. Include a `// <<< CUSTOM` region for the hand-written body so
-   regeneration stays safe.
-2. **Add the enum variant.** In `src/commands/make.rs`, add a `Projection { name, module, … }`
-   variant to `MakeAction` with `#[command(name = "projection")]` and `#[arg(short, long)]`
-   flags mirroring the existing variants (`Command`, `Query` are the closest models).
-3. **Handle it.** In the same file's `handle_command` match, add a `MakeAction::Projection { … }`
-   arm that builds a `TemplateContext` (`TemplateContext::new_for_entity(...)` if it's entity-
-   scoped) and calls `process_template_file` for each template file to its destination under
-   `src/<layer>/…` in the target module.
-4. **Follow the layer rule.** Put the output in the correct Clean-Architecture layer — a projection
+1. **Add the template and its test template.** Create
+   `src/templates/make/projection/{{ENTITY_NAME_SNAKE}}_projection.rs` and
+   `..._projection_tests.rs` using only `{{…}}` placeholders. Write it the way the house rules want
+   it (typed errors, `now` passed in, doc comments, tests in the sibling file): the conformance
+   test fails otherwise.
+2. **Embed it.** In `src/commands/make/templates.rs` add a `template!` constant for each file and
+   list it in `all()`.
+3. **Add the enum variant.** In `src/commands/make/mod.rs`, add a `Projection { name, module, … }`
+   variant to `MakeAction` with `#[command(name = "projection")]` and the same `--module`
+   (optional) flag as the others (`Command` and `Query` are the closest models), and add it to
+   `MakeAction::module`.
+4. **Plan it.** In `src/commands/make/plan.rs` add a `plan_projection` function that parses the
+   name (`Names::parse`), fills the placeholders, and returns the source file and its tests through
+   `with_tests`. The folder comes from a method on `Layout`, which prefers a folder the crate
+   already has.
+5. **Follow the layer rule.** Put the output in the correct Clean-Architecture layer — a projection
    is a read model, so `src/infrastructure/projections/` or `src/application/queries/` per the
    conventions in [architecture.md](architecture.md). Never invent a new top-level layer.
-5. **Print consistent status.** Match the existing `✅`/`📁` colored output so the tool speaks with
-   one voice.
-6. **Test the case conversion**, not the filesystem: add a `#[test]` alongside the ones in
-   `template_processor.rs` if you introduced new placeholder logic.
-7. **Document it.** Add a row/section to `docs/commands-make.md` and, if it's a new concept, a
+6. **Sample it in the conformance test.** Add the command to `sample_actions` in
+   `tests/template_conformance.rs` and to `actions` in `tests/template_compile.rs`, then run
+   `cargo test --test template_conformance`.
+7. **Document it.** Add a section to `docs/commands-make.md` and, if it's a new concept, a
    [glossary](glossary.md) entry. Docs are part of "done."
 
 Rebuild and try it:
