@@ -1,0 +1,344 @@
+//! Laravel-style `make` commands: scaffold one DDD building block from an embedded template.
+//!
+//! Each command writes into the crate it is run from (or `libs/modules/<module>` in the monorepo
+//! layout), never overwrites an existing file, and adds the new file to its folder's module file.
+//!
+//! - `make module` creates a module (delegates to `module create`)
+//! - `make entity` prints the schema-first steps for an entity
+//! - `make command`, `make query` create a CQRS command or query
+//! - `make repository` creates a repository trait and its Postgres implementation
+//! - `make handler` creates an HTTP handler
+//! - `make service`, `make event`, `make value-object`, `make spec` create domain building blocks
+//! - `make migration` creates a migration with its up and down files
+//! - `make test` points to the test generator in the dev plugin
+
+mod layout;
+mod names;
+mod plan;
+mod templates;
+mod writer;
+
+use anyhow::Result;
+use chrono::Utc;
+use clap::Subcommand;
+use colored::Colorize;
+use std::path::Path;
+
+pub use layout::{resolve_crate, Layout};
+pub use names::Names;
+pub use plan::{plan, PlannedFile};
+pub use templates::{all as all_templates, render, Template};
+pub use writer::{write_all, WriteReport};
+
+/// Make command actions (Laravel-style scaffolding)
+#[derive(Subcommand, Clone, Debug)]
+pub enum MakeAction {
+    /// Create a new module with bounded context structure
+    #[command(name = "module")]
+    Module {
+        /// Module name (lowercase, e.g., "payments", "analytics")
+        name: String,
+
+        /// Module description
+        #[arg(long)]
+        description: Option<String>,
+    },
+
+    /// Create a new entity with proto definition
+    #[command(name = "entity")]
+    Entity {
+        /// Entity name (PascalCase, e.g., "User", "Payment")
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+
+        /// Include soft delete support
+        #[arg(long)]
+        soft_delete: bool,
+
+        /// Include versioning for optimistic locking
+        #[arg(long)]
+        versioned: bool,
+    },
+
+    /// Create a CQRS command
+    #[command(name = "command")]
+    Command {
+        /// Command name (e.g., "CreateUser", "UpdatePayment")
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+
+        /// Entity this command operates on
+        #[arg(short, long)]
+        entity: String,
+    },
+
+    /// Create a CQRS query
+    #[command(name = "query")]
+    Query {
+        /// Query name (e.g., "GetUser", "ListPayments")
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+
+        /// Entity this query returns
+        #[arg(short, long)]
+        entity: String,
+    },
+
+    /// Create a repository interface and implementation
+    #[command(name = "repository")]
+    Repository {
+        /// Entity name
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+
+        /// Database type (only `postgres` is supported)
+        #[arg(long, default_value = "postgres", value_parser = ["postgres"])]
+        database: String,
+    },
+
+    /// Create an HTTP handler
+    #[command(name = "handler")]
+    Handler {
+        /// Handler name (e.g., "user", "payment")
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+
+        /// Generate all CRUD handlers
+        #[arg(long)]
+        crud: bool,
+    },
+
+    /// Create a domain service
+    #[command(name = "service")]
+    Service {
+        /// Service name (e.g., "PaymentProcessor", "EmailSender")
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+    },
+
+    /// Create a domain event
+    #[command(name = "event")]
+    Event {
+        /// Event name (e.g., "UserCreated", "PaymentProcessed")
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+
+        /// Entity this event relates to
+        #[arg(short, long)]
+        entity: Option<String>,
+    },
+
+    /// Create a test file
+    #[command(name = "test")]
+    Test {
+        /// Test name or entity name
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+
+        /// Test type (unit, integration, e2e)
+        #[arg(long, default_value = "unit")]
+        r#type: String,
+    },
+
+    /// Create a database migration
+    #[command(name = "migration")]
+    Migration {
+        /// Migration name (e.g., "create_users_table", "add_email_to_users")
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+
+        /// Create table migration
+        #[arg(long)]
+        create: Option<String>,
+
+        /// Alter table migration
+        #[arg(long)]
+        table: Option<String>,
+    },
+
+    /// Create a value object
+    #[command(name = "value-object")]
+    ValueObject {
+        /// Value object name (e.g., "Email", "Money", "Address")
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+    },
+
+    /// Create a specification (business rule)
+    #[command(name = "spec")]
+    Specification {
+        /// Specification name (e.g., "UserIsActive", "PaymentIsValid")
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+    },
+}
+
+impl MakeAction {
+    /// The `--module` the command was given, if it has one.
+    fn module(&self) -> Option<&str> {
+        match self {
+            MakeAction::Module { .. } => None,
+            MakeAction::Entity { module, .. }
+            | MakeAction::Command { module, .. }
+            | MakeAction::Query { module, .. }
+            | MakeAction::Repository { module, .. }
+            | MakeAction::Handler { module, .. }
+            | MakeAction::Service { module, .. }
+            | MakeAction::Event { module, .. }
+            | MakeAction::Test { module, .. }
+            | MakeAction::Migration { module, .. }
+            | MakeAction::ValueObject { module, .. }
+            | MakeAction::Specification { module, .. } => module.as_deref(),
+        }
+    }
+}
+
+/// Handle a make command, from the current directory.
+///
+/// # Errors
+///
+/// Fails when no crate is found, a name is not usable, a target file exists, or a file cannot be
+/// written.
+pub async fn handle_command(action: &MakeAction) -> Result<()> {
+    let cwd = std::env::current_dir()?;
+    run(&cwd, action).await
+}
+
+/// Handle a make command as if run from `cwd`.
+///
+/// # Errors
+///
+/// As [`handle_command`].
+pub async fn run(cwd: &Path, action: &MakeAction) -> Result<()> {
+    match action {
+        MakeAction::Module { name, description } => make_module(name, description.as_deref()).await,
+        MakeAction::Entity { name, module, .. } => {
+            print_entity_guidance(name, module.as_deref());
+            Ok(())
+        }
+        MakeAction::Test {
+            name,
+            module,
+            r#type,
+        } => {
+            print_test_guidance(name, module.as_deref(), r#type);
+            Ok(())
+        }
+        _ => {
+            let root = resolve_crate(cwd, action.module())?;
+            let files = plan(action, &Layout::new(&root), Utc::now())?;
+            let report = write_all(&root, &files)?;
+            print_report(&report);
+            Ok(())
+        }
+    }
+}
+
+fn print_report(report: &WriteReport) {
+    for path in &report.created {
+        println!("  {} Created: {}", "ok".green(), path.display());
+    }
+    for path in &report.kept {
+        println!("  {} Kept existing: {}", "ok".green(), path.display());
+    }
+    for path in &report.registered {
+        println!("  {} Updated: {}", "ok".green(), path.display());
+    }
+    for path in &report.new_module_files {
+        let folder = path.parent().and_then(|p| p.file_name()).map_or_else(
+            || "the new folder".to_string(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        println!(
+            "  {} {} is new: declare `pub mod {folder};` in the parent module so the crate builds it",
+            "note".yellow(),
+            path.display(),
+        );
+    }
+}
+
+/// Create a new module (delegates to `module create`).
+async fn make_module(name: &str, description: Option<&str>) -> Result<()> {
+    println!(
+        "{}",
+        format!("Creating module: {name}").bright_cyan().bold()
+    );
+    let module_action = crate::commands::module::ModuleAction::Create {
+        name: name.to_string(),
+        author: "Metaphor Developer".to_string(),
+        description: description.map(String::from),
+    };
+    crate::commands::module::handle_command(&module_action).await
+}
+
+/// An entity comes from a schema file, not from a template.
+fn print_entity_guidance(name: &str, module: Option<&str>) {
+    let schema_dir = module.map_or_else(
+        || "schema/models".to_string(),
+        |m| format!("libs/modules/{m}/schema/models"),
+    );
+    let lower = name.to_lowercase();
+    println!(
+        "{}",
+        format!("Entities are defined by schema, not scaffolded: {name}")
+            .bright_cyan()
+            .bold()
+    );
+    println!();
+    println!("  1. Create {schema_dir}/{lower}.model.yaml:");
+    println!("     models:");
+    println!("       - name: {name}");
+    println!("         collection: {lower}s");
+    println!("         fields:");
+    println!("           id:");
+    println!("             type: uuid");
+    println!("             attributes: [\"@id\", \"@default(uuid)\"]");
+    println!();
+    println!("  2. Generate the code from the schema:");
+    println!(
+        "     metaphor schema generate {} --target proto,rust,sql",
+        module.unwrap_or("<module>")
+    );
+}
+
+/// Tests are generated by the dev plugin.
+fn print_test_guidance(name: &str, module: Option<&str>, test_type: &str) {
+    println!("Test generation is handled by the metaphor-dev plugin. Run:");
+    println!(
+        "  metaphor-dev test generate{} --entity {name} --{test_type}",
+        module.map_or_else(String::new, |m| format!(" --module {m}")),
+    );
+}
