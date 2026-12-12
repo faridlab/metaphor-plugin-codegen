@@ -24,7 +24,9 @@ macro_rules! template {
 }
 
 pub const COMMAND: Template = template!("command/{{COMMAND_NAME_SNAKE}}.rs");
+pub const COMMAND_TESTS: Template = template!("command/{{COMMAND_NAME_SNAKE}}_tests.rs");
 pub const QUERY: Template = template!("query/{{QUERY_NAME_SNAKE}}.rs");
+pub const QUERY_TESTS: Template = template!("query/{{QUERY_NAME_SNAKE}}_tests.rs");
 pub const SERVICE: Template = template!("service/{{SERVICE_NAME_SNAKE}}.rs");
 pub const EVENT: Template = template!("event/{{EVENT_NAME_SNAKE}}.rs");
 pub const SPECIFICATION: Template = template!("specification/{{SPEC_NAME_SNAKE}}.rs");
@@ -48,7 +50,9 @@ pub const MIGRATION_ALTER_DOWN: Template = template!("migration/alter_{{TABLE_NA
 pub fn all() -> &'static [Template] {
     &[
         COMMAND,
+        COMMAND_TESTS,
         QUERY,
+        QUERY_TESTS,
         SERVICE,
         EVENT,
         SPECIFICATION,

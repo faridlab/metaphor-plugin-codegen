@@ -72,31 +72,32 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         MakeAction::Command { name, entity, .. } => {
             let n = Names::parse(name)?;
             let entity = Names::parse(entity)?;
-            Ok(vec![module_file(
-                &templates::COMMAND,
-                &layout.commands(),
-                &n.snake,
-                &[
-                    ("COMMAND_NAME", &n.pascal),
-                    ("COMMAND_NAME_SNAKE", &n.snake),
-                    ("COMMAND_DESCRIPTION", &n.words),
-                    ("ENTITY_NAME", &entity.pascal),
-                ],
-            )])
+            let dir = layout.commands();
+            let values = [
+                ("COMMAND_NAME", n.pascal.as_str()),
+                ("COMMAND_NAME_SNAKE", n.snake.as_str()),
+                ("COMMAND_DESCRIPTION", n.words.as_str()),
+                ("ENTITY_NAME", entity.pascal.as_str()),
+                ("ENTITY_NAME_WORDS", entity.words.as_str()),
+            ];
+            Ok(vec![
+                module_file(&templates::COMMAND, &dir, &n.snake, &values),
+                tests_file(&templates::COMMAND_TESTS, &dir, &n.snake, &values),
+            ])
         }
         MakeAction::Query { name, entity, .. } => {
             let n = Names::parse(name)?;
             let entity = Names::parse(entity)?;
-            Ok(vec![module_file(
-                &templates::QUERY,
-                &layout.queries(),
-                &n.snake,
-                &[
-                    ("QUERY_NAME", &n.pascal),
-                    ("QUERY_NAME_SNAKE", &n.snake),
-                    ("ENTITY_NAME", &entity.pascal),
-                ],
-            )])
+            let dir = layout.queries();
+            let values = [
+                ("QUERY_NAME", n.pascal.as_str()),
+                ("QUERY_NAME_SNAKE", n.snake.as_str()),
+                ("ENTITY_NAME", entity.pascal.as_str()),
+            ];
+            Ok(vec![
+                module_file(&templates::QUERY, &dir, &n.snake, &values),
+                tests_file(&templates::QUERY_TESTS, &dir, &n.snake, &values),
+            ])
         }
         MakeAction::Repository { name, database, .. } => plan_repository(name, database, layout),
         MakeAction::Handler { name, crud, .. } => {
