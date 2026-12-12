@@ -293,7 +293,7 @@ fn render_page(root: &Path, pattern: &Pattern) -> Result<String> {
     let mut page = pattern.intro.trim_end().to_string();
     page.push_str("\n\n## The command\n\n");
     page.push_str(
-        "Every file below is rendered by `metaphor make patterns` from the command's own templates, with the sample names shown. Each new source file is declared in its folder's module file and, in a crate with generated code, added to `user_owned` in `metaphor.codegen.yaml`.\n\n",
+        "Every file below is rendered by `make patterns` from the command's own templates, with the sample names shown. Each new source file is declared in its folder's module file and, in a crate with generated code, added to `user_owned` in `metaphor.codegen.yaml`.\n\n",
     );
     for example in pattern.examples {
         page.push_str(&render_example(root, example)?);
@@ -323,7 +323,7 @@ fn summary(intro: &str) -> (String, String) {
 
 fn render_index() -> Result<String> {
     let mut out = String::from(
-        "# Patterns\n\nStart a change from a correct example. Each page below is rendered by `metaphor make patterns` from the command's own templates, so it cannot drift from what the command writes. Regenerate the pages with `metaphor make patterns --out <dir>` and check them with `--check`.\n\n| Pattern | Command | Use it when |\n|---|---|---|\n",
+        "# Patterns\n\nStart a change from a correct example. Each page below is rendered by `make patterns` from the command's own templates, so it cannot drift from what the command writes. Regenerate the pages with `make patterns --out <dir>` and check them with `--check`.\n\n| Pattern | Command | Use it when |\n|---|---|---|\n",
     );
     for pattern in all() {
         let (title, first) = summary(pattern.intro);
