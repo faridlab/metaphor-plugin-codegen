@@ -32,7 +32,9 @@ same files.
 ### Folders
 
 A folder that already exists in the crate wins over the default, so `make` follows the crate's own
-naming:
+naming. The defaults are the plural, hand-written folder names the house layout documents
+(`docs/architecture/layers.md` in the services); the bare singular names belong to generated code in
+the crates that generate any.
 
 | Kind | Default folder | Also accepted if it already exists |
 |------|----------------|------------------------------------|
@@ -41,23 +43,42 @@ naming:
 | repository trait | `src/domain/repositories` | `src/domain/repository` |
 | repository implementation | `src/infrastructure/persistence` | |
 | handler | `src/presentation/http` | |
-| aggregate | `src/domain/aggregate` | `src/domain/aggregates` |
+| aggregate | `src/domain/aggregates` | `src/domain/aggregate` |
 | domain service | `src/domain/services` | `src/domain/service` |
-| event | `src/domain/event` | `src/domain/events` |
-| value object | `src/domain/value_object` | `src/domain/value_objects` |
-| specification | `src/domain/specification` | `src/domain/specifications` |
+| event | `src/domain/events` | `src/domain/event` |
+| value object | `src/domain/value_objects` | `src/domain/value_object` |
+| specification | `src/domain/specifications` | `src/domain/specification` |
 | migration | `migrations` | |
 
 ### What happens to existing files
 
 - `make` **never overwrites**. If any target file exists, nothing is written and the error lists
   the files that are in the way.
-- Each new source file is declared in its folder's module file: `mod.ext.rs` when the folder has
-  one (crates whose `mod.rs` is generated keep hand code there), otherwise `mod.rs`. A new
-  `mod.rs` is created when the folder had none, and `make` tells you to declare the folder in its
-  parent module.
+- Each new source file is declared in its folder's module file, and **never in a generated one**:
+  - `mod.ext.rs` when the folder has one (crates whose `mod.rs` is generated keep hand code
+    there, and the generated `mod.rs` pulls it in with `include!`);
+  - otherwise `mod.rs`, when it is hand-written;
+  - when the folder's `mod.rs` carries a generator banner and has `include!("mod.ext.rs")`, a
+    `mod.ext.rs` is created;
+  - when it carries a banner and has no such hook, nothing is edited and `make` prints the line to
+    add by hand;
+  - when the folder has no module file, a `mod.rs` is created.
+- A folder that gets its first module file is declared the same way in its parent
+  (`pub mod value_objects;` in `src/domain/mod.ext.rs`, say). When the parent has no module file,
+  `make` prints the line to add by hand.
 - A unit-test file is **not** declared in a module file: its source file declares it with
   `#[cfg(test)] #[path = "<name>_tests.rs"] mod tests;`.
+
+### `metaphor.codegen.yaml`
+
+In a crate whose code is partly generated, `metaphor.codegen.yaml` lists the hand-written files
+the generator must not overwrite under `user_owned:`, and the schema tool's `undeclared` audit
+fails on a hand-written file that list does not cover. When the crate root has that manifest with a
+`user_owned:` list, `make` appends every new file it wrote (the source file, and any module file it
+created) as an exact path, in the list's own indent and quote style, and changes nothing else in the
+file. Paths the list already covers by a glob (a `src/**/*_tests.rs` entry covers the test file) are
+not added again. A crate without the manifest or without the list is left alone. An inline list
+(`user_owned: [...]`) is not edited: `make` prints the entries to add.
 
 ### What the templates guarantee
 
@@ -233,7 +254,7 @@ An aggregate root that is **handed** the id and the time: it reads no clock and 
 metaphor-codegen make aggregate Order
 ```
 
-**Writes:** `src/domain/aggregate/order.rs` (`Order` with private fields and getters,
+**Writes:** `src/domain/aggregates/order.rs` (`Order` with private fields and getters,
 `OrderError`, `OrderEvent`, `create(id, now)`, `delete(now)`, `restore(now)`, `take_events()`) and
 `order_tests.rs`. Methods that stamp a time take `now: DateTime<Utc>`; the edge reads the clock.
 It replaces the unused `aggregate/` template set, which read `Utc::now()` inside the aggregate and
@@ -275,7 +296,7 @@ A domain event: plain data about something that already happened.
 metaphor-codegen make event PaymentCompleted --entity Payment
 ```
 
-**Writes:** `src/domain/event/payment_completed.rs` (`PaymentCompleted` with `event_id`,
+**Writes:** `src/domain/events/payment_completed.rs` (`PaymentCompleted` with `event_id`,
 `occurred_at` and `payment_id`, `EVENT_TYPE`, and a constructor that takes the id and the time
 from the caller) and `payment_completed_tests.rs`. No Protocol Buffer file is written any more.
 
@@ -333,7 +354,7 @@ A value object: a validated value, parsed once at the edge, with a typed error.
 metaphor-codegen make value-object CartQuantity
 ```
 
-**Writes:** `src/domain/value_object/cart_quantity.rs` and `cart_quantity_tests.rs`. The type has a
+**Writes:** `src/domain/value_objects/cart_quantity.rs` and `cart_quantity_tests.rs`. The type has a
 **private** field and a `parse(&str) -> Result<Self, CartQuantityError>` constructor (also
 `FromStr`). `CartQuantityError` is a hand-written enum with `Display`, `std::error::Error` and a
 stable `code()` per variant. The template validates "trimmed, not empty, at most 255 characters";
@@ -354,7 +375,7 @@ A specification: one named business rule, testable on its own.
 metaphor-codegen make spec PaymentIsValid
 ```
 
-**Writes:** `src/domain/specification/payment_is_valid.rs` and `payment_is_valid_tests.rs`. The
+**Writes:** `src/domain/specifications/payment_is_valid.rs` and `payment_is_valid_tests.rs`. The
 rule asks a candidate for its facts through a small trait, so the specification depends on no
 entity. Combine specifications with plain `&&`, `||` and `!`: the old `And`, `Or` and `Not` wrapper
 types were removed because nothing used them.
