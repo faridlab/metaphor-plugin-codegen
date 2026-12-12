@@ -33,7 +33,12 @@ pub struct PlannedFile {
     pub replaces_existing: bool,
 }
 
-pub(super) fn file_of(template: &Template, dir: &Path, file_name: &str, values: &[(&str, &str)]) -> PlannedFile {
+pub(super) fn file_of(
+    template: &Template,
+    dir: &Path,
+    file_name: &str,
+    values: &[(&str, &str)],
+) -> PlannedFile {
     PlannedFile {
         template: template.id,
         path: dir.join(file_name),
@@ -121,14 +126,16 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
             name,
             create,
             table,
+            rls,
             ..
-        } => Ok(plan_migration(
+        } => plan_migration(
             name,
             create.as_deref(),
             table.as_deref(),
+            rls.as_deref(),
             layout,
             now,
-        )),
+        ),
         MakeAction::ValueObject { name, .. } => plan_value_object(name, layout),
         MakeAction::Specification { name, .. } => plan_specification(name, layout),
     }
@@ -324,42 +331,121 @@ fn plan_repository(name: &str, database: &str, layout: &Layout) -> Result<Vec<Pl
     ])
 }
 
+/// A fence for `--rls`: the column it reads, the setting the request connection carries, and the
+/// policy expression over them.
+struct Fence {
+    name: &'static str,
+    column: &'static str,
+    variable: &'static str,
+    expression: &'static str,
+}
+
+fn fence_named(name: &str) -> Result<Fence> {
+    match name {
+        "org" => Ok(Fence {
+            name: "org",
+            column: "org_unit_id",
+            variable: "app.scope_unit_ids",
+            expression: "org_unit_id = ANY(string_to_array(current_setting('app.scope_unit_ids', true), ',')::uuid[])",
+        }),
+        "company" => Ok(Fence {
+            name: "company",
+            column: "company_id",
+            variable: "app.company_id",
+            expression: "company_id = NULLIF(current_setting('app.company_id', true), '')::uuid",
+        }),
+        "actor" => Ok(Fence {
+            name: "actor",
+            column: "user_id",
+            variable: "app.actor",
+            expression: "user_id = NULLIF(current_setting('app.actor', true), '')::uuid",
+        }),
+        other => bail!("fence '{other}' is not known: use org, company or actor"),
+    }
+}
+
+/// A table as `table` or `schema.table`, each part in snake case.
+fn table_parts(table: &str) -> Result<(Option<String>, String)> {
+    let mut parts = table.split('.');
+    let (first, second, rest) = (parts.next(), parts.next(), parts.next());
+    let usable = |p: &str| Names::parse(p).map(|n| n.snake);
+    match (first, second, rest) {
+        (Some(t), None, None) => Ok((None, usable(t)?)),
+        (Some(s), Some(t), None) => Ok((Some(usable(s)?), usable(t)?)),
+        _ => bail!("'{table}' is not a table name: write `table` or `schema.table`"),
+    }
+}
+
 fn plan_migration(
     name: &str,
     create: Option<&str>,
     table: Option<&str>,
+    rls: Option<&str>,
     layout: &Layout,
     now: DateTime<Utc>,
-) -> Vec<PlannedFile> {
+) -> Result<Vec<PlannedFile>> {
     let migration = format!("{}_{name}", now.format("%Y%m%d%H%M%S"));
     let dir = layout.migrations();
-    let (up, down, table_name) = match (create, table) {
-        (Some(t), _) => (
+    let target = create.or(table);
+    let (schema, bare) = match target {
+        Some(t) => {
+            let (schema, bare) = table_parts(t)?;
+            (schema, bare)
+        }
+        None => (None, String::new()),
+    };
+    let reference = schema
+        .as_ref()
+        .map_or_else(|| bare.clone(), |s| format!("{s}.{bare}"));
+    let schema_dot = schema.map_or_else(String::new, |s| format!("{s}."));
+    let fence = match rls {
+        Some(f) => Some(fence_named(f)?),
+        None => None,
+    };
+    if fence.is_some() && target.is_none() {
+        bail!("--rls needs the table: add --create <table> for a new one or --table <table> for one that exists");
+    }
+    let (up, down) = match (create.is_some(), target.is_some(), fence.is_some()) {
+        (true, _, true) => (
+            &templates::MIGRATION_RLS_CREATE_UP,
+            &templates::MIGRATION_RLS_CREATE_DOWN,
+        ),
+        (false, true, true) => (
+            &templates::MIGRATION_RLS_ALTER_UP,
+            &templates::MIGRATION_RLS_ALTER_DOWN,
+        ),
+        (true, _, false) => (
             &templates::MIGRATION_CREATE_UP,
             &templates::MIGRATION_CREATE_DOWN,
-            Some(to_snake_case(t)),
         ),
-        (None, Some(t)) => (
+        (false, true, false) => (
             &templates::MIGRATION_ALTER_UP,
             &templates::MIGRATION_ALTER_DOWN,
-            Some(to_snake_case(t)),
         ),
-        (None, None) => (
+        (false, false, _) => (
             &templates::MIGRATION_PLAIN_UP,
             &templates::MIGRATION_PLAIN_DOWN,
-            None,
         ),
     };
-    let table_name = table_name.unwrap_or_default();
+    let fence_values = fence.as_ref();
     let values = [
         ("MIGRATION_NAME", migration.as_str()),
         ("MIGRATION_DESCRIPTION", name),
-        ("TABLE_NAME", table_name.as_str()),
+        ("TABLE_NAME", bare.as_str()),
+        ("TABLE_REF", reference.as_str()),
+        ("SCHEMA_DOT", schema_dot.as_str()),
+        ("FENCE_NAME", fence_values.map_or("", |f| f.name)),
+        ("FENCE_COLUMN", fence_values.map_or("", |f| f.column)),
+        ("FENCE_VARIABLE", fence_values.map_or("", |f| f.variable)),
+        (
+            "FENCE_EXPRESSION",
+            fence_values.map_or("", |f| f.expression),
+        ),
     ];
-    vec![
+    Ok(vec![
         file_of(up, &dir, &format!("{migration}.up.sql"), &values),
         file_of(down, &dir, &format!("{migration}.down.sql"), &values),
-    ]
+    ])
 }
 
 /// Steps `make` does not take for you, to print after the files are written: wiring that differs
@@ -371,9 +457,30 @@ pub fn follow_up(action: &MakeAction, layout: &Layout) -> Vec<String> {
             "run `metaphor schema generate` so {path} declares its extension: the generator adds \
              that line only once the extension file exists, and a generated file is never edited by hand"
         )],
-        _ => {
-            let _ = layout;
-            Vec::new()
-        }
+        MakeAction::Migration { rls, .. } => migration_follow_up(layout.root(), rls.is_some()),
+        _ => Vec::new(),
     }
+}
+
+/// After a migration: regenerate the manifest the repository keeps of its up files, and, for a
+/// fenced table, grant the application role. `make` prints the steps and runs no repository script.
+fn migration_follow_up(root: &Path, fenced: bool) -> Vec<String> {
+    let mut steps = Vec::new();
+    if root.join("migrations.manifest").is_file() {
+        let script = if root.join("scripts/gen-migration-manifest.sh").is_file() {
+            "scripts/gen-migration-manifest.sh"
+        } else {
+            "the script that regenerates it"
+        };
+        steps.push(format!(
+            "migrations.manifest lists every up file this service expects applied: run {script} so it names the new one"
+        ));
+    }
+    if fenced && root.join("scripts/rls_app_role.sql").is_file() {
+        steps.push(
+            "after applying the migration, run scripts/rls_app_role.sql again as the database owner so the application role is granted the new table"
+                .to_string(),
+        );
+    }
+    steps
 }

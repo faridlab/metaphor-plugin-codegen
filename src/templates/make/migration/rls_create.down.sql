@@ -1,0 +1,5 @@
+-- Rollback: {{MIGRATION_NAME}}
+-- Drop {{TABLE_REF}} and its fence
+
+DROP POLICY IF EXISTS {{TABLE_NAME}}_{{FENCE_NAME}}_isolation ON {{TABLE_REF}};
+DROP TABLE IF EXISTS {{TABLE_REF}};

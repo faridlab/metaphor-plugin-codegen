@@ -31,8 +31,10 @@ pub(super) fn plan_refusal(name: &str, layout: &Layout) -> Result<Vec<PlannedFil
 
 /// The last component of a folder, as the name a `use crate::...` path spells it.
 pub(super) fn module_name(dir: &Path, fallback: &str) -> String {
-    dir.file_name()
-        .map_or_else(|| fallback.to_string(), |f| f.to_string_lossy().into_owned())
+    dir.file_name().map_or_else(
+        || fallback.to_string(),
+        |f| f.to_string_lossy().into_owned(),
+    )
 }
 
 #[allow(dead_code, reason = "shared with the flow and consumer planners")]

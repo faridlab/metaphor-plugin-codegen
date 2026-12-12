@@ -71,6 +71,10 @@ pub(crate) const MIGRATION_CREATE_UP: Template =
 pub(crate) const MIGRATION_CREATE_DOWN: Template =
     template!("migration/create_{{TABLE_NAME}}.down.sql");
 pub(crate) const MIGRATION_ALTER_UP: Template = template!("migration/alter_{{TABLE_NAME}}.up.sql");
+pub(crate) const MIGRATION_RLS_CREATE_UP: Template = template!("migration/rls_create.up.sql");
+pub(crate) const MIGRATION_RLS_CREATE_DOWN: Template = template!("migration/rls_create.down.sql");
+pub(crate) const MIGRATION_RLS_ALTER_UP: Template = template!("migration/rls_alter.up.sql");
+pub(crate) const MIGRATION_RLS_ALTER_DOWN: Template = template!("migration/rls_alter.down.sql");
 pub(crate) const MIGRATION_ALTER_DOWN: Template =
     template!("migration/alter_{{TABLE_NAME}}.down.sql");
 
@@ -114,6 +118,10 @@ pub fn all() -> &'static [Template] {
         MIGRATION_CREATE_DOWN,
         MIGRATION_ALTER_UP,
         MIGRATION_ALTER_DOWN,
+        MIGRATION_RLS_CREATE_UP,
+        MIGRATION_RLS_CREATE_DOWN,
+        MIGRATION_RLS_ALTER_UP,
+        MIGRATION_RLS_ALTER_DOWN,
     ]
 }
 

@@ -657,3 +657,113 @@ fn a_hook_file_that_keeps_its_rules_in_a_map_is_not_edited() -> TestResult {
     assert!(message.contains("map"), "{message}");
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// make migration --rls
+// ---------------------------------------------------------------------------------------------
+
+fn rls_migration(create: Option<&str>, table: Option<&str>, fence: &str) -> MakeAction {
+    MakeAction::Migration {
+        name: "fence_things".to_string(),
+        module: None,
+        create: create.map(str::to_string),
+        table: table.map(str::to_string),
+        rls: Some(fence.to_string()),
+    }
+}
+
+fn texts(action: &MakeAction) -> Result<(String, String), Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let files = plan(action, &Layout::new(dir.path()), now())?;
+    let find = |suffix: &str| {
+        files
+            .iter()
+            .find(|f| f.path.to_string_lossy().ends_with(suffix))
+            .map(|f| f.content.clone())
+            .unwrap_or_default()
+    };
+    Ok((find(".up.sql"), find(".down.sql")))
+}
+
+#[test]
+fn an_org_fenced_table_has_the_scope_policy_and_forced_security() -> TestResult {
+    let (up, down) = texts(&rls_migration(Some("order_lines"), None, "org"))?;
+    assert!(up.contains("ALTER TABLE order_lines ENABLE ROW LEVEL SECURITY;"));
+    assert!(up.contains("ALTER TABLE order_lines FORCE ROW LEVEL SECURITY;"));
+    assert!(up.contains("CREATE POLICY order_lines_org_isolation ON order_lines FOR ALL"));
+    let fence = "org_unit_id = ANY(string_to_array(current_setting('app.scope_unit_ids', true), ',')::uuid[])";
+    assert_eq!(up.matches(fence).count(), 2, "USING and WITH CHECK");
+    assert!(up.contains("org_unit_id UUID NOT NULL"));
+    assert!(down.contains("DROP POLICY IF EXISTS order_lines_org_isolation ON order_lines;"));
+    assert!(down.contains("DROP TABLE IF EXISTS order_lines;"));
+    Ok(())
+}
+
+#[test]
+fn the_company_and_actor_fences_read_their_own_settings() -> TestResult {
+    let (company, _) = texts(&rls_migration(Some("ledger"), None, "company"))?;
+    assert!(
+        company.contains("company_id = NULLIF(current_setting('app.company_id', true), '')::uuid")
+    );
+    let (actor, _) = texts(&rls_migration(Some("notes"), None, "actor"))?;
+    assert!(actor.contains("user_id = NULLIF(current_setting('app.actor', true), '')::uuid"));
+    Ok(())
+}
+
+#[test]
+fn a_schema_qualified_table_keeps_its_schema_and_names_policies_by_the_bare_table() -> TestResult {
+    let (up, down) = texts(&rls_migration(None, Some("sales.order_lines"), "org"))?;
+    assert!(up.contains("ALTER TABLE sales.order_lines ENABLE ROW LEVEL SECURITY;"));
+    assert!(up.contains("CREATE POLICY order_lines_org_isolation ON sales.order_lines"));
+    assert!(
+        !up.contains("ADD COLUMN"),
+        "an existing table keeps its own columns"
+    );
+    assert!(down.contains("ALTER TABLE sales.order_lines DISABLE ROW LEVEL SECURITY;"));
+    assert!(down.contains("DROP INDEX IF EXISTS sales.idx_order_lines_org_unit_id;"));
+    Ok(())
+}
+
+#[test]
+fn rls_needs_a_table_and_a_known_fence() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let layout = Layout::new(dir.path());
+    assert!(plan(&rls_migration(None, None, "org"), &layout, now()).is_err());
+    assert!(plan(&rls_migration(Some("t"), None, "tenant"), &layout, now()).is_err());
+    assert!(plan(&rls_migration(Some("a.b.c"), None, "org"), &layout, now()).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_migration_points_to_the_manifest_script_and_the_role_script_without_running_them() -> TestResult
+{
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    write_generated(dir.path(), "migrations.manifest", "# manifest\n")?;
+    write_generated(
+        dir.path(),
+        "scripts/gen-migration-manifest.sh",
+        "#!/bin/sh\n",
+    )?;
+    write_generated(dir.path(), "scripts/rls_app_role.sql", "-- roles\n")?;
+    let layout = Layout::new(dir.path());
+    let steps = metaphor_codegen::commands::make::follow_up(
+        &rls_migration(Some("order_lines"), None, "org"),
+        &layout,
+    );
+    assert_eq!(steps.len(), 2, "{steps:?}");
+    assert!(steps[0].contains("scripts/gen-migration-manifest.sh"));
+    assert!(steps[1].contains("scripts/rls_app_role.sql"));
+    let plain = MakeAction::Migration {
+        name: "plain".to_string(),
+        module: None,
+        create: None,
+        table: None,
+        rls: None,
+    };
+    assert_eq!(
+        metaphor_codegen::commands::make::follow_up(&plain, &layout).len(),
+        1
+    );
+    Ok(())
+}

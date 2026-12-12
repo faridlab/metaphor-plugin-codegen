@@ -46,14 +46,21 @@ fn validate(request: &Request<'_>) -> Result<()> {
         bail!("'{}' is not a usable hook file stem: use lowercase letters, digits, '-' and '_' (for example `cart`)", request.stem);
     }
     let id_ok = request.id.starts_with(|c: char| c.is_ascii_uppercase())
-        && request.id.trim_start_matches(|c: char| c.is_ascii_uppercase()).len() > 0
+        && request
+            .id
+            .trim_start_matches(|c: char| c.is_ascii_uppercase())
+            .len()
+            > 0
         && request
             .id
             .trim_start_matches(|c: char| c.is_ascii_uppercase())
             .chars()
             .all(|c| c.is_ascii_digit());
     if !id_ok {
-        bail!("'{}' is not a rule id: capital letters then digits, such as R1647", request.id);
+        bail!(
+            "'{}' is not a rule id: capital letters then digits, such as R1647",
+            request.id
+        );
     }
     if !is_snake(request.name) || request.name.split('_').count() < 3 {
         bail!(
@@ -62,7 +69,10 @@ fn validate(request: &Request<'_>) -> Result<()> {
         );
     }
     if !is_snake(request.error_code) {
-        bail!("'{}' is not an error code: use snake_case, such as item_not_priced", request.error_code);
+        bail!(
+            "'{}' is not an error code: use snake_case, such as item_not_priced",
+            request.error_code
+        );
     }
     if let Some(entity) = request.entity {
         let ok = entity.starts_with(|c: char| c.is_ascii_uppercase())
@@ -91,7 +101,10 @@ fn yaml_files(dir: &Path, out: &mut Vec<PathBuf>) {
 
 /// The id a line declares (`- id: R1` or `id: "R1"`), if it declares one.
 fn declared_id(line: &str) -> Option<String> {
-    let rest = line.trim_start().strip_prefix("- ").unwrap_or(line.trim_start());
+    let rest = line
+        .trim_start()
+        .strip_prefix("- ")
+        .unwrap_or(line.trim_start());
     let value = rest.strip_prefix("id:")?.trim();
     let value = value.split(" #").next().unwrap_or(value).trim();
     Some(value.trim_matches(['"', '\'']).to_string())
@@ -103,22 +116,30 @@ fn existing_id(hooks: &Path, id: &str) -> Option<PathBuf> {
     yaml_files(hooks, &mut files);
     files.sort();
     files.into_iter().find(|file| {
-        fs::read_to_string(file)
-            .is_ok_and(|text| text.lines().any(|l| declared_id(l).is_some_and(|v| v == id)))
+        fs::read_to_string(file).is_ok_and(|text| {
+            text.lines()
+                .any(|l| declared_id(l).is_some_and(|v| v == id))
+        })
     })
 }
 
 /// The crate's name, for the `module:` of a new hook file: the hook index's own, else Cargo's.
 fn module_name(root: &Path, hooks: &Path) -> String {
-    let from_index = fs::read_to_string(hooks.join("index.hook.yaml")).ok().and_then(|t| {
-        t.lines()
-            .find_map(|l| l.strip_prefix("module:").map(|v| v.trim().to_string()))
-    });
+    let from_index = fs::read_to_string(hooks.join("index.hook.yaml"))
+        .ok()
+        .and_then(|t| {
+            t.lines()
+                .find_map(|l| l.strip_prefix("module:").map(|v| v.trim().to_string()))
+        });
     let from_cargo = || {
         let text = fs::read_to_string(root.join("Cargo.toml")).ok()?;
         let after_package = text.split("[package]").nth(1)?;
         after_package.lines().find_map(|l| {
-            let value = l.trim().strip_prefix("name")?.trim_start().strip_prefix('=')?;
+            let value = l
+                .trim()
+                .strip_prefix("name")?
+                .trim_start()
+                .strip_prefix('=')?;
             Some(value.trim().trim_matches('"').to_string())
         })
     };
@@ -142,12 +163,17 @@ fn append_rule(text: &str, block: &str) -> Option<String> {
         .iter()
         .skip(key + 1)
         .find(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'));
-    if first.is_some_and(|l| !l.trim_start().starts_with('-')) && first.is_some_and(|l| l.starts_with(' ')) {
+    if first.is_some_and(|l| !l.trim_start().starts_with('-'))
+        && first.is_some_and(|l| l.starts_with(' '))
+    {
         return None;
     }
     let mut last = key;
     for (i, line) in lines.iter().enumerate().skip(key + 1) {
-        let top_level = !line.is_empty() && !line.starts_with(' ') && !line.starts_with('-') && !line.starts_with('#');
+        let top_level = !line.is_empty()
+            && !line.starts_with(' ')
+            && !line.starts_with('-')
+            && !line.starts_with('#');
         if top_level {
             break;
         }
@@ -202,9 +228,11 @@ pub(super) fn plan_hook_rule(layout: &Layout, request: &Request<'_>) -> Result<V
     let target = hooks_dir.join(&file_name);
     let mut files = Vec::new();
     if target.is_file() {
-        let text = fs::read_to_string(&target)
-            .with_context(|| format!("reading {}", target.display()))?;
-        if text.lines().any(|l| declared_id(l).is_some()) && text.contains(&format!("name: {}", request.name)) {
+        let text =
+            fs::read_to_string(&target).with_context(|| format!("reading {}", target.display()))?;
+        if text.lines().any(|l| declared_id(l).is_some())
+            && text.contains(&format!("name: {}", request.name))
+        {
             bail!("{} already holds a rule named {}", file_name, request.name);
         }
         let Some(updated) = append_rule(&text, &block) else {

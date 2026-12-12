@@ -95,14 +95,24 @@ fn an_empty_list_gets_its_first_entry() {
 #[test]
 fn a_manifest_without_the_list_is_left_alone() {
     assert!(matches!(
-        add_entries("openapi_vendor:\n  dest: x\n", "user_owned:", &paths(&["a.rs"]), glob_matches),
+        add_entries(
+            "openapi_vendor:\n  dest: x\n",
+            "user_owned:",
+            &paths(&["a.rs"]),
+            glob_matches
+        ),
         Edit::NotUsed
     ));
 }
 
 #[test]
 fn an_inline_list_is_reported_not_edited() {
-    match add_entries("user_owned: [\"a.rs\"]\n", "user_owned:", &paths(&["b.rs"]), glob_matches) {
+    match add_entries(
+        "user_owned: [\"a.rs\"]\n",
+        "user_owned:",
+        &paths(&["b.rs"]),
+        glob_matches,
+    ) {
         Edit::ByHand(entries) => assert_eq!(entries, ["b.rs"]),
         _ => panic!("an inline list is for a person to edit"),
     }

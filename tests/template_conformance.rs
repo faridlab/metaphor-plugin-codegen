@@ -135,6 +135,27 @@ fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
             table: Some(e()),
             rls: None,
         },
+        MakeAction::Migration {
+            name: "fence_things".to_string(),
+            module: None,
+            create: Some(entity.to_string()),
+            table: None,
+            rls: Some("org".to_string()),
+        },
+        MakeAction::Migration {
+            name: "fence_company_things".to_string(),
+            module: None,
+            create: Some(format!("sales.{entity}")),
+            table: None,
+            rls: Some("company".to_string()),
+        },
+        MakeAction::Migration {
+            name: "fence_existing".to_string(),
+            module: None,
+            create: None,
+            table: Some(entity.to_string()),
+            rls: Some("actor".to_string()),
+        },
         MakeAction::ValueObject {
             name: format!("{name}Code"),
             module: None,
@@ -340,22 +361,80 @@ fn check_everywhere(f: &PlannedFile, found: &mut Found) {
 fn check_sql(f: &PlannedFile, all: &[PlannedFile], found: &mut Found) {
     let name = f.path.to_string_lossy().into_owned();
     if let Some(stem) = name.strip_suffix(".up.sql") {
-        if !all
+        let down = all
             .iter()
-            .any(|o| o.path.to_string_lossy() == format!("{stem}.down.sql"))
-        {
+            .find(|o| o.path.to_string_lossy() == format!("{stem}.down.sql"));
+        let Some(down) = down else {
             found.add(f, "migration", "an up migration without its down file");
+            return;
+        };
+        check_migration_pair(f, down, found);
+    }
+}
+
+/// The down file undoes what the up file made, and a fenced table is fenced for real.
+fn check_migration_pair(up: &PlannedFile, down: &PlannedFile, found: &mut Found) {
+    let (u, d) = (&up.content, &down.content);
+    let table_dropped = d.contains("DROP TABLE");
+    for cap in re(r"CREATE TABLE IF NOT EXISTS\s+([\w.]+)").captures_iter(u) {
+        if !d.contains(&format!("DROP TABLE IF EXISTS {}", &cap[1])) {
+            found.add(
+                down,
+                "migration",
+                format!("does not drop the table {} the up file creates", &cap[1]),
+            );
         }
     }
-    if name.ends_with(".down.sql")
-        && f.template.contains("create_")
-        && !f.content.contains("DROP TABLE")
-    {
-        found.add(
-            f,
-            "migration",
-            "a create-table down migration that does not drop the table",
-        );
+    for cap in re(r"CREATE POLICY\s+(\w+)").captures_iter(u) {
+        if !d.contains(&format!("DROP POLICY IF EXISTS {}", &cap[1])) {
+            found.add(
+                down,
+                "migration",
+                format!("does not drop the policy {}", &cap[1]),
+            );
+        }
+    }
+    for cap in re(r"CREATE (?:UNIQUE )?INDEX IF NOT EXISTS\s+(\w+)").captures_iter(u) {
+        if !table_dropped && !d.contains(&cap[1]) {
+            found.add(
+                down,
+                "migration",
+                format!("does not drop the index {}", &cap[1]),
+            );
+        }
+    }
+    for cap in re(r"CREATE TRIGGER\s+(\w+)").captures_iter(u) {
+        if !d.contains(&format!("DROP TRIGGER IF EXISTS {}", &cap[1])) && !table_dropped {
+            found.add(
+                down,
+                "migration",
+                format!("does not drop the trigger {}", &cap[1]),
+            );
+        }
+    }
+    if u.contains("POLICY") || up.template.contains("rls_") {
+        // A policy with no ENABLE and FORCE guards nothing, and one with no WITH CHECK lets a
+        // write put a row outside the fence.
+        for needed in [
+            "ENABLE ROW LEVEL SECURITY",
+            "FORCE ROW LEVEL SECURITY",
+            "USING (",
+            "WITH CHECK (",
+        ] {
+            if !u.contains(needed) {
+                found.add(up, "rls", format!("a fenced table needs `{needed}`"));
+            }
+        }
+        if !re(r"current_setting\('app\.[a-z_]+', true\)").is_match(u) {
+            found.add(up, "rls", "the fence must read a request setting with current_setting(..., true), so it fails closed");
+        }
+        if !table_dropped && !d.contains("DISABLE ROW LEVEL SECURITY") {
+            found.add(
+                down,
+                "rls",
+                "the down file must turn row-level security off again when it keeps the table",
+            );
+        }
     }
 }
 

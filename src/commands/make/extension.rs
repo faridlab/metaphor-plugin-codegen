@@ -43,8 +43,8 @@ pub(super) fn plan_ext(root: &Path, path: &str, declarations: bool) -> Result<Ve
         bail!("'{path}' is already an extension file; extend the generated file beside it");
     }
     let target = root.join(&relative);
-    let text = fs::read_to_string(&target)
-        .with_context(|| format!("reading {}", target.display()))?;
+    let text =
+        fs::read_to_string(&target).with_context(|| format!("reading {}", target.display()))?;
     if !has_banner(&text) {
         bail!(
             "{path} does not carry the generator's banner, so it is hand-written (or its path is \
