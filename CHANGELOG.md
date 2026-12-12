@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-12
+
+### Fixed
+
+- `make` output no longer fails the schema tool's `undeclared` audit in a crate with generated code.
+  When the crate root has a `metaphor.codegen.yaml` with a `user_owned:` list, every new hand-written
+  file `make` writes (and any module file it creates) is appended to the list as an exact path, in
+  the list's own indent and quote style, leaving the rest of the file untouched. Paths the list
+  already covers by a glob (such as `src/**/*_tests.rs`) are not added again; an inline list is not
+  edited and the entries are printed instead.
+- The default folders are the plural names the house layout documents: `value_objects`,
+  `events`, `specifications` and `aggregates` (it was `value_object`, `event`, `specification`,
+  `aggregate`). A folder the crate already has still wins.
+- A new folder is declared in its parent's module file without a manual step: in `mod.ext.rs` when the
+  parent has one, otherwise in `mod.rs`. A module file that carries a generator banner is never
+  edited: when it has `include!("mod.ext.rs")` a `mod.ext.rs` is created, otherwise the line to add is
+  printed.
+
 ## [0.3.0] - 2026-12-12
 
 ### Fixed

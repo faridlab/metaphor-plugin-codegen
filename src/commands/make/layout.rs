@@ -4,7 +4,9 @@
 //! (the layout `make` was first written for) and a single-crate repository, such as a service or a
 //! `backbone-*` module, where the crate root is the repository root. Folder names also differ a
 //! little between crates (`repositories` or `repository`), so a folder that already exists wins
-//! over the default.
+//! over the default. The defaults are the plural, hand-written folder names the house layout
+//! documents (`value_objects`, `repositories`, `services`, `events`, ...); the bare singular names
+//! belong to generated code in the crates that generate any.
 
 use anyhow::{bail, Context, Result};
 use std::fs;
@@ -120,25 +122,25 @@ impl Layout {
     /// Domain events.
     #[must_use]
     pub fn events(&self) -> PathBuf {
-        self.dir("src/domain/event", &["src/domain/events"])
+        self.dir("src/domain/events", &["src/domain/event"])
     }
 
     /// Value objects.
     #[must_use]
     pub fn value_objects(&self) -> PathBuf {
-        self.dir("src/domain/value_object", &["src/domain/value_objects"])
+        self.dir("src/domain/value_objects", &["src/domain/value_object"])
     }
 
     /// Specifications.
     #[must_use]
     pub fn specifications(&self) -> PathBuf {
-        self.dir("src/domain/specification", &["src/domain/specifications"])
+        self.dir("src/domain/specifications", &["src/domain/specification"])
     }
 
     /// Aggregate roots.
     #[must_use]
     pub fn aggregates(&self) -> PathBuf {
-        self.dir("src/domain/aggregate", &["src/domain/aggregates"])
+        self.dir("src/domain/aggregates", &["src/domain/aggregate"])
     }
 
     /// SQL migrations.
