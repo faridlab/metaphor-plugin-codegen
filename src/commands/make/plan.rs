@@ -119,7 +119,8 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
                 when,
             },
         ),
-        MakeAction::Flow { .. } | MakeAction::Consumer { .. } => Ok(Vec::new()),
+        MakeAction::Consumer { name, event, .. } => shapes::plan_consumer(name, event, layout),
+        MakeAction::Flow { .. } => Ok(Vec::new()),
         MakeAction::Service { name, .. } => plan_service(name, layout),
         MakeAction::Event { name, entity, .. } => plan_event(name, entity.as_deref(), layout),
         MakeAction::Migration {
@@ -457,6 +458,23 @@ pub fn follow_up(action: &MakeAction, layout: &Layout) -> Vec<String> {
             "run `metaphor schema generate` so {path} declares its extension: the generator adds \
              that line only once the extension file exists, and a generated file is never edited by hand"
         )],
+        MakeAction::Consumer { name, event, .. } => {
+            let (Ok(n), Ok(e)) = (Names::parse(name), Names::parse(event)) else {
+                return Vec::new();
+            };
+            vec![
+                format!(
+                    "write the effect in {snake}_consumer_store.rs (until then every delivery is rejected and marked dead, never dropped)",
+                    snake = n.snake
+                ),
+                format!(
+                    "call `{snake}_consumer(pool).handle(&event)` from the relay's publish closure, with the {event} rebuilt from the delivered record, and return its error as `OutboxError::from(error)`: Retry keeps the row pending, Rejected marks it dead",
+                    snake = n.snake,
+                    event = e.pascal
+                ),
+                "run `backbone_outbox::outbox::migrate` for the schema INBOX_SCHEMA names, so inbox_consumed exists".to_string(),
+            ]
+        }
         MakeAction::Migration { rls, .. } => migration_follow_up(layout.root(), rls.is_some()),
         _ => Vec::new(),
     }

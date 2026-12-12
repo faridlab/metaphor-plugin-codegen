@@ -38,6 +38,11 @@ pub(crate) const EXT_ITEM: Template = template!("ext/{{EXT_STEM}}.ext.rs");
 pub(crate) const EXT_LIB: Template = template!("ext/lib.ext.rs");
 pub(crate) const HOOK_RULE: Template = template!("hook_rule/rule.yaml");
 pub(crate) const HOOK_FILE: Template = template!("hook_rule/hook_file.yaml");
+pub(crate) const CONSUMER: Template = template!("consumer/{{CONSUMER_NAME_SNAKE}}_consumer.rs");
+pub(crate) const CONSUMER_TESTS: Template =
+    template!("consumer/{{CONSUMER_NAME_SNAKE}}_consumer_tests.rs");
+pub(crate) const CONSUMER_STORE: Template =
+    template!("consumer/{{CONSUMER_NAME_SNAKE}}_consumer_store.rs");
 pub(crate) const SERVICE: Template = template!("service/{{SERVICE_NAME_SNAKE}}.rs");
 pub(crate) const SERVICE_TESTS: Template = template!("service/{{SERVICE_NAME_SNAKE}}_tests.rs");
 pub(crate) const EVENT: Template = template!("event/{{EVENT_NAME_SNAKE}}.rs");
@@ -95,6 +100,9 @@ pub fn all() -> &'static [Template] {
         EXT_LIB,
         HOOK_RULE,
         HOOK_FILE,
+        CONSUMER,
+        CONSUMER_TESTS,
+        CONSUMER_STORE,
         SERVICE,
         SERVICE_TESTS,
         EVENT,

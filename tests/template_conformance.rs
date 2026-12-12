@@ -100,6 +100,11 @@ fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
             entity: Some("Widget".to_string()),
             when: "delete".to_string(),
         },
+        MakeAction::Consumer {
+            name: n(),
+            module: None,
+            event: format!("{name}Created"),
+        },
         MakeAction::Service {
             name: format!("{name}Checker"),
             module: None,

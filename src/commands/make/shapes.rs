@@ -37,12 +37,33 @@ pub(super) fn module_name(dir: &Path, fallback: &str) -> String {
     )
 }
 
-#[allow(dead_code, reason = "shared with the flow and consumer planners")]
-pub(super) fn single(
-    template: &templates::Template,
-    dir: &Path,
-    stem: &str,
-    values: &[(&str, &str)],
-) -> PlannedFile {
-    module_file(template, dir, stem, values)
+/// `make consumer`: the consumer over its ports, and the Postgres adapter.
+///
+/// # Errors
+///
+/// Fails when a name is not usable.
+pub(super) fn plan_consumer(name: &str, event: &str, layout: &Layout) -> Result<Vec<PlannedFile>> {
+    let n = Names::parse(name)?;
+    let e = Names::parse(event)?;
+    let events = module_name(&layout.events(), "events");
+    let values = [
+        ("CONSUMER_NAME", n.pascal.as_str()),
+        ("CONSUMER_NAME_SNAKE", n.snake.as_str()),
+        ("EVENT_NAME", e.pascal.as_str()),
+        ("EVENT_NAME_SNAKE", e.snake.as_str()),
+        ("EVENTS_MOD", events.as_str()),
+    ];
+    let mut files = with_tests(
+        (&templates::CONSUMER, &templates::CONSUMER_TESTS),
+        &layout.application_services(),
+        &format!("{}_consumer", n.snake),
+        &values,
+    );
+    files.push(module_file(
+        &templates::CONSUMER_STORE,
+        &layout.persistence(),
+        &format!("{}_consumer_store", n.snake),
+        &values,
+    ));
+    Ok(files)
 }
