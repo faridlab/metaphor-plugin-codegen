@@ -471,7 +471,12 @@ pub fn follow_up(action: &MakeAction, layout: &Layout) -> Vec<String> {
             "run `metaphor schema generate` so {path} declares its extension: the generator adds \
              that line only once the extension file exists, and a generated file is never edited by hand"
         )],
-        MakeAction::Flow { name, verb, .. } => flow_follow_up(name, verb, layout),
+        MakeAction::Flow { name, verb, .. } => {
+            let mut steps = flow_follow_up(name, verb, layout);
+            steps.push(ROUTE_AUTH_STEP.to_string());
+            steps
+        }
+        MakeAction::Handler { .. } => vec![ROUTE_AUTH_STEP.to_string()],
         MakeAction::Consumer { name, event, .. } => {
             let (Ok(n), Ok(e)) = (Names::parse(name), Names::parse(event)) else {
                 return Vec::new();
@@ -548,3 +553,7 @@ fn flow_follow_up(name: &str, verb: &str, layout: &Layout) -> Vec<String> {
         ),
     ]
 }
+
+/// A route is a decision about who may call it, which no template can make. The schema tool's
+/// `doctor` reports each route until the decision is written down.
+const ROUTE_AUTH_STEP: &str = "decide who may call each route: `metaphor schema doctor` reports a route until it is wrapped in `guarded(route, \"<entity>:<verb>\")` (backbone_core::http::guarded), or carries `// unguarded: <why>` on or above its `.route(` line";

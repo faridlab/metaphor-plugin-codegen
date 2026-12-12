@@ -239,7 +239,9 @@ the caller's scope, `409` when the state of things refuses, `503` when the datab
 and `500` for anything else, with the detail logged and never shown. The handler defines its port
 (`PaymentPort`) and error (`PaymentError`) beside it, to be moved to the application layer once the
 service that implements the port exists. Routes use axum 0.7 path syntax (`/:id`). Every route
-needs an authentication decision: layer the session middleware where the routes are mounted.
+needs an authentication decision, and `make` writes none for you: `metaphor schema doctor` reports
+each route until it is wrapped in `guarded(route, "<entity>:<verb>")` (`backbone_core::http::guarded`)
+or carries `// unguarded: <why>` on or above its `.route(` line, and `make` prints that step.
 
 Needs `axum` 0.7, `async-trait`, `serde`, `serde_json`, `tracing` and `uuid`.
 
@@ -286,7 +288,8 @@ adapter marked the failure as an outage (`CartStoreUnavailable`, so the applicat
 database type), and `500` with the detail logged only.
 
 `make` does not edit a router: where the routes are mounted differs per repository, so it prints
-the line to add, for example:
+the line to add (and the reminder that `metaphor schema doctor` wants each route guarded or marked
+`// unguarded: <why>`), for example:
 
 ```text
 .merge(crate::presentation::http::cart_handler::routes(std::sync::Arc::new(
