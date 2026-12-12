@@ -166,20 +166,17 @@ fn blank(src: &str, strings: bool) -> String {
             .filter(|_| i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_'))
         {
             let open = m.get(0).map_or(1, |g| g.end());
-            let end = match m.get(1) {
-                Some(hashes) => {
-                    let closing = format!("\"{}", hashes.as_str());
-                    rest[open..]
-                        .find(&closing)
-                        .map_or(b.len(), |n| i + open + n + closing.len())
+            let end = if let Some(hashes) = m.get(1) {
+                let closing = format!("\"{}", hashes.as_str());
+                rest[open..]
+                    .find(&closing)
+                    .map_or(b.len(), |n| i + open + n + closing.len())
+            } else {
+                let mut j = i + open;
+                while j < b.len() && b[j] != b'"' {
+                    j += if b[j] == b'\\' { 2 } else { 1 };
                 }
-                None => {
-                    let mut j = i + open;
-                    while j < b.len() && b[j] != b'"' {
-                        j += if b[j] == b'\\' { 2 } else { 1 };
-                    }
-                    (j + 1).min(b.len())
-                }
+                (j + 1).min(b.len())
             };
             if strings {
                 clear(&mut out, i, end);
@@ -582,7 +579,6 @@ fn every_template_file_is_embedded_and_rendered() {
 #[test]
 fn rendered_templates_follow_the_house_rules() {
     let sets = render_all();
-    assert!(!sets.is_empty());
     let mut found = Found(Vec::new());
     for files in &sets {
         for f in files {

@@ -90,7 +90,7 @@ fn a_new_file_is_added_to_the_folders_module_file() -> TestResult {
     let layout = Layout::new(dir.path());
     let files = plan(&value_object("CartQuantity"), &layout, now())?;
     let report = write_all(dir.path(), &files)?;
-    assert!(!report.created.is_empty());
+    assert_eq!(report.created.len(), 2, "the source file and its tests");
     let registered = fs::read_to_string(dir.path().join("src/domain/value_object/mod.rs"))?;
     assert!(
         registered.contains("pub mod cart_quantity;"),

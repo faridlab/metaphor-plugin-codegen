@@ -48,7 +48,7 @@ pub enum MakeAction {
     /// Create a new entity with proto definition
     #[command(name = "entity")]
     Entity {
-        /// Entity name (PascalCase, e.g., "User", "Payment")
+        /// Entity name (e.g., `user`, `payment`)
         name: String,
 
         /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
@@ -67,7 +67,7 @@ pub enum MakeAction {
     /// Create a CQRS command
     #[command(name = "command")]
     Command {
-        /// Command name (e.g., "CreateUser", "UpdatePayment")
+        /// Command name (e.g., `create_user`)
         name: String,
 
         /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
@@ -82,7 +82,7 @@ pub enum MakeAction {
     /// Create a CQRS query
     #[command(name = "query")]
     Query {
-        /// Query name (e.g., "GetUser", "ListPayments")
+        /// Query name (e.g., `list_payments`)
         name: String,
 
         /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
@@ -112,7 +112,7 @@ pub enum MakeAction {
     /// Create an HTTP handler
     #[command(name = "handler")]
     Handler {
-        /// Handler name (e.g., "user", "payment")
+        /// Handler name (e.g., `user`, `payment`)
         name: String,
 
         /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
@@ -127,7 +127,7 @@ pub enum MakeAction {
     /// Create an aggregate root that is handed the time instead of reading the clock
     #[command(name = "aggregate")]
     Aggregate {
-        /// Aggregate name (e.g., "Order", "Subscription")
+        /// Aggregate name (e.g., `order`, `subscription`)
         name: String,
 
         /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
@@ -138,7 +138,7 @@ pub enum MakeAction {
     /// Create a domain service
     #[command(name = "service")]
     Service {
-        /// Service name (e.g., "PaymentProcessor", "EmailSender")
+        /// Service name (e.g., `payment_processor`)
         name: String,
 
         /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
@@ -149,7 +149,7 @@ pub enum MakeAction {
     /// Create a domain event
     #[command(name = "event")]
     Event {
-        /// Event name (e.g., "UserCreated", "PaymentProcessed")
+        /// Event name (e.g., `user_created`)
         name: String,
 
         /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
@@ -179,7 +179,7 @@ pub enum MakeAction {
     /// Create a database migration
     #[command(name = "migration")]
     Migration {
-        /// Migration name (e.g., "create_users_table", "add_email_to_users")
+        /// Migration name (e.g., `create_users_table`, `add_email_to_users`)
         name: String,
 
         /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
@@ -198,7 +198,7 @@ pub enum MakeAction {
     /// Create a value object
     #[command(name = "value-object")]
     ValueObject {
-        /// Value object name (e.g., "Email", "Money", "Address")
+        /// Value object name (e.g., `email`, `money`)
         name: String,
 
         /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
@@ -209,7 +209,7 @@ pub enum MakeAction {
     /// Create a specification (business rule)
     #[command(name = "spec")]
     Specification {
-        /// Specification name (e.g., "UserIsActive", "PaymentIsValid")
+        /// Specification name (e.g., `user_is_active`)
         name: String,
 
         /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory

@@ -84,7 +84,7 @@ pub fn to_snake_case(name: &str) -> String {
 }
 
 /// `payment_processor` and `payment-processor` to `PaymentProcessor`; a name already in
-/// PascalCase is kept.
+/// Pascal case is kept.
 #[must_use]
 pub fn to_pascal_case(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
@@ -98,7 +98,7 @@ pub fn to_pascal_case(name: &str) -> String {
     out
 }
 
-/// The plural of a snake_case noun, for a table or route name: `category` to `categories`,
+/// The plural of a snake case noun, for a table or route name: `category` to `categories`,
 /// `address` to `addresses`, `order` to `orders`. Irregular nouns are the user's to rename.
 #[must_use]
 pub fn pluralize(snake: &str) -> String {

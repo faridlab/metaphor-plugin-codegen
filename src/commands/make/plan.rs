@@ -58,6 +58,19 @@ fn tests_file(template: &Template, dir: &Path, stem: &str, values: &[(&str, &str
     file(template, dir, &format!("{stem}_tests.rs"), values)
 }
 
+/// A source file with its sibling test file, both in `dir`.
+fn with_tests(
+    (source, tests): (&Template, &Template),
+    dir: &Path,
+    stem: &str,
+    values: &[(&str, &str)],
+) -> Vec<PlannedFile> {
+    vec![
+        module_file(source, dir, stem, values),
+        tests_file(tests, dir, stem, values),
+    ]
+}
+
 /// The files `action` creates in the crate described by `layout`; `now` stamps a migration's name.
 /// Commands that only print guidance (`module`, `entity`, `test`) create nothing.
 ///
@@ -69,131 +82,160 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         MakeAction::Module { .. } | MakeAction::Entity { .. } | MakeAction::Test { .. } => {
             Ok(Vec::new())
         }
-        MakeAction::Command { name, entity, .. } => {
-            let n = Names::parse(name)?;
-            let entity = Names::parse(entity)?;
-            let dir = layout.commands();
-            let values = [
-                ("COMMAND_NAME", n.pascal.as_str()),
-                ("COMMAND_NAME_SNAKE", n.snake.as_str()),
-                ("COMMAND_DESCRIPTION", n.words.as_str()),
-                ("ENTITY_NAME", entity.pascal.as_str()),
-                ("ENTITY_NAME_WORDS", entity.words.as_str()),
-            ];
-            Ok(vec![
-                module_file(&templates::COMMAND, &dir, &n.snake, &values),
-                tests_file(&templates::COMMAND_TESTS, &dir, &n.snake, &values),
-            ])
-        }
-        MakeAction::Query { name, entity, .. } => {
-            let n = Names::parse(name)?;
-            let entity = Names::parse(entity)?;
-            let dir = layout.queries();
-            let values = [
-                ("QUERY_NAME", n.pascal.as_str()),
-                ("QUERY_NAME_SNAKE", n.snake.as_str()),
-                ("ENTITY_NAME", entity.pascal.as_str()),
-            ];
-            Ok(vec![
-                module_file(&templates::QUERY, &dir, &n.snake, &values),
-                tests_file(&templates::QUERY_TESTS, &dir, &n.snake, &values),
-            ])
-        }
+        MakeAction::Command { name, entity, .. } => plan_command(name, entity, layout),
+        MakeAction::Query { name, entity, .. } => plan_query(name, entity, layout),
         MakeAction::Repository { name, database, .. } => plan_repository(name, database, layout),
-        MakeAction::Handler { name, crud, .. } => {
-            let n = Names::parse(name)?;
-            let (template, tests) = if *crud {
-                (&templates::HANDLER_CRUD, &templates::HANDLER_CRUD_TESTS)
-            } else {
-                (&templates::HANDLER, &templates::HANDLER_TESTS)
-            };
-            let dir = layout.handlers();
-            let stem = format!("{}_handler", n.snake);
-            let values = [
-                ("HANDLER_NAME", n.pascal.as_str()),
-                ("HANDLER_NAME_SNAKE", n.snake.as_str()),
-                ("HANDLER_NAME_WORDS", n.words.as_str()),
-                ("COLLECTION", n.plural.as_str()),
-            ];
-            Ok(vec![
-                module_file(template, &dir, &stem, &values),
-                tests_file(tests, &dir, &stem, &values),
-            ])
-        }
-        MakeAction::Aggregate { name, .. } => {
-            let n = Names::parse(name)?;
-            let dir = layout.aggregates();
-            let values = [
-                ("AGGREGATE_NAME", n.pascal.as_str()),
-                ("AGGREGATE_NAME_SNAKE", n.snake.as_str()),
-                ("AGGREGATE_NAME_WORDS", n.words.as_str()),
-            ];
-            Ok(vec![
-                module_file(&templates::AGGREGATE, &dir, &n.snake, &values),
-                tests_file(&templates::AGGREGATE_TESTS, &dir, &n.snake, &values),
-            ])
-        }
-        MakeAction::Service { name, .. } => {
-            let n = Names::parse(name)?;
-            let dir = layout.services();
-            let values = [
-                ("SERVICE_NAME", n.pascal.as_str()),
-                ("SERVICE_NAME_SNAKE", n.snake.as_str()),
-                ("SERVICE_DESCRIPTION", n.words.as_str()),
-            ];
-            Ok(vec![
-                module_file(&templates::SERVICE, &dir, &n.snake, &values),
-                tests_file(&templates::SERVICE_TESTS, &dir, &n.snake, &values),
-            ])
-        }
-        MakeAction::Event { name, entity, .. } => {
-            let n = Names::parse(name)?;
-            let entity_snake = entity.as_deref().map_or_else(
-                || Ok("entity".to_string()),
-                |e| Names::parse(e).map(|e| e.snake),
-            )?;
-            let dir = layout.events();
-            let values = [
-                ("EVENT_NAME", n.pascal.as_str()),
-                ("EVENT_NAME_SNAKE", n.snake.as_str()),
-                ("ENTITY_NAME_SNAKE", entity_snake.as_str()),
-            ];
-            Ok(vec![
-                module_file(&templates::EVENT, &dir, &n.snake, &values),
-                tests_file(&templates::EVENT_TESTS, &dir, &n.snake, &values),
-            ])
-        }
+        MakeAction::Handler { name, crud, .. } => plan_handler(name, *crud, layout),
+        MakeAction::Aggregate { name, .. } => plan_aggregate(name, layout),
+        MakeAction::Service { name, .. } => plan_service(name, layout),
+        MakeAction::Event { name, entity, .. } => plan_event(name, entity.as_deref(), layout),
         MakeAction::Migration {
             name,
             create,
             table,
             ..
-        } => plan_migration(name, create.as_deref(), table.as_deref(), layout, now),
-        MakeAction::ValueObject { name, .. } => {
-            let n = Names::parse(name)?;
-            let dir = layout.value_objects();
-            let values = [
-                ("VALUE_OBJECT_NAME", n.pascal.as_str()),
-                ("VALUE_OBJECT_NAME_SNAKE", n.snake.as_str()),
-            ];
-            Ok(vec![
-                module_file(&templates::VALUE_OBJECT, &dir, &n.snake, &values),
-                tests_file(&templates::VALUE_OBJECT_TESTS, &dir, &n.snake, &values),
-            ])
-        }
-        MakeAction::Specification { name, .. } => {
-            let n = Names::parse(name)?;
-            let dir = layout.specifications();
-            let values = [
-                ("SPEC_NAME", n.pascal.as_str()),
-                ("SPEC_NAME_SNAKE", n.snake.as_str()),
-            ];
-            Ok(vec![
-                module_file(&templates::SPECIFICATION, &dir, &n.snake, &values),
-                tests_file(&templates::SPECIFICATION_TESTS, &dir, &n.snake, &values),
-            ])
-        }
+        } => Ok(plan_migration(
+            name,
+            create.as_deref(),
+            table.as_deref(),
+            layout,
+            now,
+        )),
+        MakeAction::ValueObject { name, .. } => plan_value_object(name, layout),
+        MakeAction::Specification { name, .. } => plan_specification(name, layout),
     }
+}
+
+fn plan_command(name: &str, entity: &str, layout: &Layout) -> Result<Vec<PlannedFile>> {
+    let n = Names::parse(name)?;
+    let entity = Names::parse(entity)?;
+    let values = [
+        ("COMMAND_NAME", n.pascal.as_str()),
+        ("COMMAND_NAME_SNAKE", n.snake.as_str()),
+        ("COMMAND_DESCRIPTION", n.words.as_str()),
+        ("ENTITY_NAME", entity.pascal.as_str()),
+        ("ENTITY_NAME_WORDS", entity.words.as_str()),
+    ];
+    Ok(with_tests(
+        (&templates::COMMAND, &templates::COMMAND_TESTS),
+        &layout.commands(),
+        &n.snake,
+        &values,
+    ))
+}
+
+fn plan_query(name: &str, entity: &str, layout: &Layout) -> Result<Vec<PlannedFile>> {
+    let n = Names::parse(name)?;
+    let entity = Names::parse(entity)?;
+    let values = [
+        ("QUERY_NAME", n.pascal.as_str()),
+        ("QUERY_NAME_SNAKE", n.snake.as_str()),
+        ("ENTITY_NAME", entity.pascal.as_str()),
+    ];
+    Ok(with_tests(
+        (&templates::QUERY, &templates::QUERY_TESTS),
+        &layout.queries(),
+        &n.snake,
+        &values,
+    ))
+}
+
+fn plan_handler(name: &str, crud: bool, layout: &Layout) -> Result<Vec<PlannedFile>> {
+    let n = Names::parse(name)?;
+    let templates = if crud {
+        (&templates::HANDLER_CRUD, &templates::HANDLER_CRUD_TESTS)
+    } else {
+        (&templates::HANDLER, &templates::HANDLER_TESTS)
+    };
+    let values = [
+        ("HANDLER_NAME", n.pascal.as_str()),
+        ("HANDLER_NAME_SNAKE", n.snake.as_str()),
+        ("HANDLER_NAME_WORDS", n.words.as_str()),
+        ("COLLECTION", n.plural.as_str()),
+    ];
+    Ok(with_tests(
+        templates,
+        &layout.handlers(),
+        &format!("{}_handler", n.snake),
+        &values,
+    ))
+}
+
+fn plan_aggregate(name: &str, layout: &Layout) -> Result<Vec<PlannedFile>> {
+    let n = Names::parse(name)?;
+    let values = [
+        ("AGGREGATE_NAME", n.pascal.as_str()),
+        ("AGGREGATE_NAME_SNAKE", n.snake.as_str()),
+        ("AGGREGATE_NAME_WORDS", n.words.as_str()),
+    ];
+    Ok(with_tests(
+        (&templates::AGGREGATE, &templates::AGGREGATE_TESTS),
+        &layout.aggregates(),
+        &n.snake,
+        &values,
+    ))
+}
+
+fn plan_service(name: &str, layout: &Layout) -> Result<Vec<PlannedFile>> {
+    let n = Names::parse(name)?;
+    let values = [
+        ("SERVICE_NAME", n.pascal.as_str()),
+        ("SERVICE_NAME_SNAKE", n.snake.as_str()),
+        ("SERVICE_DESCRIPTION", n.words.as_str()),
+    ];
+    Ok(with_tests(
+        (&templates::SERVICE, &templates::SERVICE_TESTS),
+        &layout.services(),
+        &n.snake,
+        &values,
+    ))
+}
+
+fn plan_event(name: &str, entity: Option<&str>, layout: &Layout) -> Result<Vec<PlannedFile>> {
+    let n = Names::parse(name)?;
+    let entity_snake = entity.map_or_else(
+        || Ok("entity".to_string()),
+        |e| Names::parse(e).map(|e| e.snake),
+    )?;
+    let values = [
+        ("EVENT_NAME", n.pascal.as_str()),
+        ("EVENT_NAME_SNAKE", n.snake.as_str()),
+        ("ENTITY_NAME_SNAKE", entity_snake.as_str()),
+    ];
+    Ok(with_tests(
+        (&templates::EVENT, &templates::EVENT_TESTS),
+        &layout.events(),
+        &n.snake,
+        &values,
+    ))
+}
+
+fn plan_value_object(name: &str, layout: &Layout) -> Result<Vec<PlannedFile>> {
+    let n = Names::parse(name)?;
+    let values = [
+        ("VALUE_OBJECT_NAME", n.pascal.as_str()),
+        ("VALUE_OBJECT_NAME_SNAKE", n.snake.as_str()),
+    ];
+    Ok(with_tests(
+        (&templates::VALUE_OBJECT, &templates::VALUE_OBJECT_TESTS),
+        &layout.value_objects(),
+        &n.snake,
+        &values,
+    ))
+}
+
+fn plan_specification(name: &str, layout: &Layout) -> Result<Vec<PlannedFile>> {
+    let n = Names::parse(name)?;
+    let values = [
+        ("SPEC_NAME", n.pascal.as_str()),
+        ("SPEC_NAME_SNAKE", n.snake.as_str()),
+    ];
+    Ok(with_tests(
+        (&templates::SPECIFICATION, &templates::SPECIFICATION_TESTS),
+        &layout.specifications(),
+        &n.snake,
+        &values,
+    ))
 }
 
 fn plan_repository(name: &str, database: &str, layout: &Layout) -> Result<Vec<PlannedFile>> {
@@ -260,7 +302,7 @@ fn plan_migration(
     table: Option<&str>,
     layout: &Layout,
     now: DateTime<Utc>,
-) -> Result<Vec<PlannedFile>> {
+) -> Vec<PlannedFile> {
     let migration = format!("{}_{name}", now.format("%Y%m%d%H%M%S"));
     let dir = layout.migrations();
     let (up, down, table_name) = match (create, table) {
@@ -286,8 +328,8 @@ fn plan_migration(
         ("MIGRATION_DESCRIPTION", name),
         ("TABLE_NAME", table_name.as_str()),
     ];
-    Ok(vec![
+    vec![
         file(up, &dir, &format!("{migration}.up.sql"), &values),
         file(down, &dir, &format!("{migration}.down.sql"), &values),
-    ])
+    ]
 }
