@@ -56,6 +56,7 @@ pub(crate) const FLOW_SERVICE_TESTS: Template =
 pub(crate) const FLOW_HANDLER: Template = template!("flow/{{FLOW_NAME_SNAKE}}_handler.rs");
 pub(crate) const FLOW_HANDLER_TESTS: Template =
     template!("flow/{{FLOW_NAME_SNAKE}}_handler_tests.rs");
+pub(crate) const PERMISSIONS_ENTRY: Template = template!("permissions/entry.yaml");
 pub(crate) const SERVICE: Template = template!("service/{{SERVICE_NAME_SNAKE}}.rs");
 pub(crate) const SERVICE_TESTS: Template = template!("service/{{SERVICE_NAME_SNAKE}}_tests.rs");
 pub(crate) const EVENT: Template = template!("event/{{EVENT_NAME_SNAKE}}.rs");
@@ -125,6 +126,7 @@ pub fn all() -> &'static [Template] {
         FLOW_SERVICE_TESTS,
         FLOW_HANDLER,
         FLOW_HANDLER_TESTS,
+        PERMISSIONS_ENTRY,
         SERVICE,
         SERVICE_TESTS,
         EVENT,

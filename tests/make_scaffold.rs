@@ -969,3 +969,34 @@ fn a_flow_and_a_handler_say_which_permissions_to_grant() -> TestResult {
     );
     Ok(())
 }
+
+#[tokio::test]
+async fn a_flow_declares_its_permissions_in_the_model_index_so_doctor_knows_them() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    write_generated(
+        dir.path(),
+        "schema/models/index.model.yaml",
+        "module: m\nversion: 2\n\nimports:\n  - a.model.yaml\n",
+    )?;
+    metaphor_codegen::commands::make::run(
+        dir.path(),
+        &flow("delivery_note", "DeliveryNote", "confirm"),
+    )
+    .await?;
+    let index = fs::read_to_string(dir.path().join("schema/models/index.model.yaml"))?;
+    assert_eq!(
+        index,
+        "module: m\nversion: 2\n\nimports:\n  - a.model.yaml\n\nauthorization:\n  permissions:\n    delivery_note: [read, confirm]\n"
+    );
+    let handler = fs::read_to_string(
+        dir.path()
+            .join("src/presentation/http/delivery_note_handler.rs"),
+    )?;
+    assert!(handler.contains("guarded(get(read), \"delivery_note:read\")"));
+    assert!(handler.contains("guarded(put(apply), \"delivery_note:confirm\")"));
+    assert!(!handler
+        .lines()
+        .any(|l| !l.trim_start().starts_with("//!") && l.contains("// unguarded")));
+    Ok(())
+}

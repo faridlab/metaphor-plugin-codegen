@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no hand-written marker; `make` never emits `// unguarded:`, which stays a deliberate hand act. The
   handler tests prove each route answers 401 without a session. The handlers now need
   `backbone-core`, and their tests need `tower` with its `util` feature.
+- The permissions a handler or flow guards with are declared for you under `authorization:
+  permissions:` in `schema/models/index.model.yaml` (a line-based edit; an existing resource gains
+  only the missing actions), because `schema doctor` reports a guard that names a permission the
+  vocabulary does not hold. Without that index, `make` says to declare them.
 
 ### Added
 

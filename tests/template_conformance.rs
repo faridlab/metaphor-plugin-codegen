@@ -210,6 +210,12 @@ fn write_fixture(root: &Path) {
         fs::create_dir_all(target.parent().expect("a parent")).expect("create dirs");
         fs::write(target, banner).expect("write a generated file");
     }
+    fs::create_dir_all(root.join("schema/models")).expect("create the models folder");
+    fs::write(
+        root.join("schema/models/index.model.yaml"),
+        "module: sample\nversion: 2\n\nauthorization:\n  permissions:\n    employee: [read_confidential]\n\nimports:\n  - a.model.yaml\n",
+    )
+    .expect("write the model index");
     fs::create_dir_all(root.join("schema/hooks")).expect("create the hooks folder");
     fs::write(root.join("schema/hooks/existing.hook.yaml"), HOOK_FIXTURE)
         .expect("write a hook file");
@@ -469,9 +475,56 @@ fn check_migration_pair(up: &PlannedFile, down: &PlannedFile, found: &mut Found)
     }
 }
 
+/// The permissions a command's guarded routes name must be declared in the schema's vocabulary,
+/// or `schema doctor` reports the route.
+fn check_permissions_declared(files: &[PlannedFile], found: &mut Found) {
+    let literal = re(r#""([a-z0-9_]+):([a-z0-9_]+)""#);
+    let index = files
+        .iter()
+        .find(|f| f.path.to_string_lossy().ends_with("index.model.yaml"));
+    for f in files
+        .iter()
+        .filter(|f| in_layer(f, &["src/presentation/"]) && !is_test_file(f))
+    {
+        for cap in re(r#"guarded\(\s*[a-z]+\([a-z]+\),\s*"[^"]+""#).find_iter(&f.content) {
+            let Some(perm) = literal.captures(cap.as_str()) else {
+                continue;
+            };
+            let declared = index.is_some_and(|i| {
+                i.content.lines().any(|l| {
+                    l.trim_start().starts_with(&format!("{}: [", &perm[1]))
+                        && l.split(['[', ']', ',']).any(|a| a.trim() == &perm[2])
+                })
+            });
+            if !declared {
+                found.add(
+                    f,
+                    "guard",
+                    format!(
+                        "guards with `{}:{}`, which no authorization.permissions entry declares",
+                        &perm[1], &perm[2]
+                    ),
+                );
+            }
+        }
+    }
+}
+
 /// A hook rule: every key the house ledger reads is there, and a new file has its header keys.
 fn check_yaml(f: &PlannedFile, found: &mut Found) {
     let text = &f.content;
+    if f.path.to_string_lossy().ends_with("index.model.yaml") {
+        for key in ["authorization:", "  permissions:"] {
+            if !text.lines().any(|l| l.starts_with(key)) {
+                found.add(
+                    f,
+                    "yaml",
+                    format!("the model index has no `{}`", key.trim()),
+                );
+            }
+        }
+        return;
+    }
     if f.path.to_string_lossy().ends_with("index.hook.yaml") {
         if !text.contains("imports:") {
             found.add(f, "yaml", "the hook index lost its imports list");
@@ -919,6 +972,7 @@ fn rendered_templates_follow_the_house_rules() {
                 check_yaml(f, &mut found);
             }
         }
+        check_permissions_declared(files, &mut found);
         check_rustfmt(files, &mut found);
     }
     found.0.sort();

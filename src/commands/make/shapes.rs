@@ -146,5 +146,10 @@ pub(super) fn plan_flow(
         &format!("{stem}_handler"),
         &values,
     ));
+    files.extend(super::permissions::declare_permissions(
+        layout,
+        &e.snake,
+        &["read", v.snake.as_str()],
+    ));
     Ok(files)
 }

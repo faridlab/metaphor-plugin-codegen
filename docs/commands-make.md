@@ -243,7 +243,9 @@ guarded and fails closed: each `.route(` wraps its handler in
 `backbone_core::http::guarded(route, "<handler>:<action>")` (`read` for a GET, `create`, `update`,
 `delete`), so a request with no session is refused 401 and one without the permission 403, and
 nothing is reachable until the permission is granted to a role. `make` prints which permissions to
-grant. Opening a route is a deliberate hand act, `// unguarded: <why>`, which `make` never writes.
+grant, and declares them under `authorization: permissions:` in `schema/models/index.model.yaml` when
+the crate has one (`schema doctor` reports a guard that names a permission the vocabulary lacks).
+Opening a route is a deliberate hand act, `// unguarded: <why>`, which `make` never writes.
 
 Needs `axum` 0.7, `backbone-core`, `async-trait`, `serde`, `serde_json`, `tracing` and `uuid`; the
 tests need `tower` with its `util` feature.
