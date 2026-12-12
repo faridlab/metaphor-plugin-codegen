@@ -174,3 +174,45 @@ fn a_migration_is_stamped_with_the_given_time() -> TestResult {
     );
     Ok(())
 }
+
+#[test]
+fn a_crate_that_already_has_the_repository_error_keeps_its_own() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    let ports = dir.path().join("src/domain/repository");
+    fs::create_dir_all(&ports)?;
+    fs::write(ports.join("repository_error.rs"), "// the crate's own\n")?;
+    let action = MakeAction::Repository {
+        name: "Order".to_string(),
+        module: None,
+        database: "postgres".to_string(),
+    };
+    let files = plan(&action, &Layout::new(dir.path()), now())?;
+    let report = write_all(dir.path(), &files)?;
+    assert_eq!(
+        fs::read_to_string(ports.join("repository_error.rs"))?,
+        "// the crate's own\n"
+    );
+    assert!(report
+        .kept
+        .iter()
+        .any(|p| p.ends_with("repository_error.rs")));
+    let port = fs::read_to_string(ports.join("order_repository.rs"))?;
+    assert!(
+        port.contains("use crate::domain::repository::RepoResult;"),
+        "the port imports the result from the folder the crate uses"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_repository_for_another_database_is_refused() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let action = MakeAction::Repository {
+        name: "Order".to_string(),
+        module: None,
+        database: "mongodb".to_string(),
+    };
+    assert!(plan(&action, &Layout::new(dir.path()), now()).is_err());
+    Ok(())
+}

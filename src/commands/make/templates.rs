@@ -23,38 +23,48 @@ macro_rules! template {
     };
 }
 
-pub const COMMAND: Template = template!("command/{{COMMAND_NAME_SNAKE}}.rs");
-pub const COMMAND_TESTS: Template = template!("command/{{COMMAND_NAME_SNAKE}}_tests.rs");
-pub const QUERY: Template = template!("query/{{QUERY_NAME_SNAKE}}.rs");
-pub const QUERY_TESTS: Template = template!("query/{{QUERY_NAME_SNAKE}}_tests.rs");
-pub const AGGREGATE: Template = template!("aggregate/{{AGGREGATE_NAME_SNAKE}}.rs");
-pub const AGGREGATE_TESTS: Template = template!("aggregate/{{AGGREGATE_NAME_SNAKE}}_tests.rs");
-pub const SERVICE: Template = template!("service/{{SERVICE_NAME_SNAKE}}.rs");
-pub const SERVICE_TESTS: Template = template!("service/{{SERVICE_NAME_SNAKE}}_tests.rs");
-pub const EVENT: Template = template!("event/{{EVENT_NAME_SNAKE}}.rs");
-pub const EVENT_TESTS: Template = template!("event/{{EVENT_NAME_SNAKE}}_tests.rs");
-pub const SPECIFICATION: Template = template!("specification/{{SPEC_NAME_SNAKE}}.rs");
-pub const SPECIFICATION_TESTS: Template = template!("specification/{{SPEC_NAME_SNAKE}}_tests.rs");
-pub const VALUE_OBJECT: Template = template!("value_object/{{VALUE_OBJECT_NAME_SNAKE}}.rs");
-pub const VALUE_OBJECT_TESTS: Template =
+pub(crate) const COMMAND: Template = template!("command/{{COMMAND_NAME_SNAKE}}.rs");
+pub(crate) const COMMAND_TESTS: Template = template!("command/{{COMMAND_NAME_SNAKE}}_tests.rs");
+pub(crate) const QUERY: Template = template!("query/{{QUERY_NAME_SNAKE}}.rs");
+pub(crate) const QUERY_TESTS: Template = template!("query/{{QUERY_NAME_SNAKE}}_tests.rs");
+pub(crate) const AGGREGATE: Template = template!("aggregate/{{AGGREGATE_NAME_SNAKE}}.rs");
+pub(crate) const AGGREGATE_TESTS: Template =
+    template!("aggregate/{{AGGREGATE_NAME_SNAKE}}_tests.rs");
+pub(crate) const SERVICE: Template = template!("service/{{SERVICE_NAME_SNAKE}}.rs");
+pub(crate) const SERVICE_TESTS: Template = template!("service/{{SERVICE_NAME_SNAKE}}_tests.rs");
+pub(crate) const EVENT: Template = template!("event/{{EVENT_NAME_SNAKE}}.rs");
+pub(crate) const EVENT_TESTS: Template = template!("event/{{EVENT_NAME_SNAKE}}_tests.rs");
+pub(crate) const SPECIFICATION: Template = template!("specification/{{SPEC_NAME_SNAKE}}.rs");
+pub(crate) const SPECIFICATION_TESTS: Template =
+    template!("specification/{{SPEC_NAME_SNAKE}}_tests.rs");
+pub(crate) const VALUE_OBJECT: Template = template!("value_object/{{VALUE_OBJECT_NAME_SNAKE}}.rs");
+pub(crate) const VALUE_OBJECT_TESTS: Template =
     template!("value_object/{{VALUE_OBJECT_NAME_SNAKE}}_tests.rs");
-pub const REPOSITORY_TRAIT: Template = template!("repository/{{ENTITY_NAME_SNAKE}}_repository.rs");
-pub const REPOSITORY_POSTGRES: Template =
+pub(crate) const REPOSITORY_TRAIT: Template =
+    template!("repository/{{ENTITY_NAME_SNAKE}}_repository.rs");
+pub(crate) const REPOSITORY_POSTGRES: Template =
     template!("repository/postgres_{{ENTITY_NAME_SNAKE}}_repository.rs");
-pub const REPOSITORY_ERROR: Template = template!("repository/repository_error.rs");
-pub const REPOSITORY_ERROR_TESTS: Template = template!("repository/repository_error_tests.rs");
-pub const REPOSITORY_ERROR_EDGE: Template = template!("repository/repository_error_edge.rs");
-pub const HANDLER: Template = template!("handler/{{HANDLER_NAME_SNAKE}}_handler.rs");
-pub const HANDLER_CRUD: Template = template!("handler/{{HANDLER_NAME_SNAKE}}_crud_handler.rs");
-pub const HANDLER_TESTS: Template = template!("handler/{{HANDLER_NAME_SNAKE}}_handler_tests.rs");
-pub const HANDLER_CRUD_TESTS: Template =
+pub(crate) const REPOSITORY_ERROR: Template = template!("repository/repository_error.rs");
+pub(crate) const REPOSITORY_ERROR_TESTS: Template =
+    template!("repository/repository_error_tests.rs");
+pub(crate) const REPOSITORY_ERROR_EDGE: Template = template!("repository/repository_error_edge.rs");
+pub(crate) const HANDLER: Template = template!("handler/{{HANDLER_NAME_SNAKE}}_handler.rs");
+pub(crate) const HANDLER_CRUD: Template =
+    template!("handler/{{HANDLER_NAME_SNAKE}}_crud_handler.rs");
+pub(crate) const HANDLER_TESTS: Template =
+    template!("handler/{{HANDLER_NAME_SNAKE}}_handler_tests.rs");
+pub(crate) const HANDLER_CRUD_TESTS: Template =
     template!("handler/{{HANDLER_NAME_SNAKE}}_crud_handler_tests.rs");
-pub const MIGRATION_PLAIN_UP: Template = template!("migration/{{MIGRATION_NAME}}.up.sql");
-pub const MIGRATION_PLAIN_DOWN: Template = template!("migration/{{MIGRATION_NAME}}.down.sql");
-pub const MIGRATION_CREATE_UP: Template = template!("migration/create_{{TABLE_NAME}}.up.sql");
-pub const MIGRATION_CREATE_DOWN: Template = template!("migration/create_{{TABLE_NAME}}.down.sql");
-pub const MIGRATION_ALTER_UP: Template = template!("migration/alter_{{TABLE_NAME}}.up.sql");
-pub const MIGRATION_ALTER_DOWN: Template = template!("migration/alter_{{TABLE_NAME}}.down.sql");
+pub(crate) const MIGRATION_PLAIN_UP: Template = template!("migration/{{MIGRATION_NAME}}.up.sql");
+pub(crate) const MIGRATION_PLAIN_DOWN: Template =
+    template!("migration/{{MIGRATION_NAME}}.down.sql");
+pub(crate) const MIGRATION_CREATE_UP: Template =
+    template!("migration/create_{{TABLE_NAME}}.up.sql");
+pub(crate) const MIGRATION_CREATE_DOWN: Template =
+    template!("migration/create_{{TABLE_NAME}}.down.sql");
+pub(crate) const MIGRATION_ALTER_UP: Template = template!("migration/alter_{{TABLE_NAME}}.up.sql");
+pub(crate) const MIGRATION_ALTER_DOWN: Template =
+    template!("migration/alter_{{TABLE_NAME}}.down.sql");
 
 /// Every embedded template.
 #[must_use]
