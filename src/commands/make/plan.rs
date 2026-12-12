@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::layout::Layout;
 use super::names::{to_snake_case, Names};
 use super::templates::{self, render, Template};
-use super::{extension, shapes, MakeAction};
+use super::{extension, hook_rule, shapes, MakeAction};
 
 /// One file a `make` command creates.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,9 +95,26 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         MakeAction::Ext {
             path, declarations, ..
         } => extension::plan_ext(layout.root(), path, *declarations),
-        MakeAction::Flow { .. } | MakeAction::HookRule { .. } | MakeAction::Consumer { .. } => {
-            Ok(Vec::new())
-        }
+        MakeAction::HookRule {
+            file_stem,
+            id,
+            name,
+            error_code,
+            entity,
+            when,
+            ..
+        } => hook_rule::plan_hook_rule(
+            layout,
+            &hook_rule::Request {
+                stem: file_stem,
+                id,
+                name,
+                error_code,
+                entity: entity.as_deref(),
+                when,
+            },
+        ),
+        MakeAction::Flow { .. } | MakeAction::Consumer { .. } => Ok(Vec::new()),
         MakeAction::Service { name, .. } => plan_service(name, layout),
         MakeAction::Event { name, entity, .. } => plan_event(name, entity.as_deref(), layout),
         MakeAction::Migration {

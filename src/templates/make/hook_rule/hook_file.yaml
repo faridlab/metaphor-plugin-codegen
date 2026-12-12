@@ -1,0 +1,13 @@
+# =============================================================================
+# {{HOOK_MODULE}} Hooks: {{HOOK_TITLE}}
+# =============================================================================
+# Declarative spec only: each rule names its stable error_code and the code
+# that enforces it (enforced_by), and the tests that prove it. The generator
+# emits no code from this file.
+# =============================================================================
+
+module: {{HOOK_MODULE}}
+version: 2
+
+rules:
+{{RULE_BLOCK}}

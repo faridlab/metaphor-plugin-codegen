@@ -43,7 +43,7 @@ pub fn declare(root: &Path, paths: &[PathBuf]) -> Result<Declared> {
         .iter()
         .map(|p| p.to_string_lossy().replace('\\', "/"))
         .collect();
-    match add_entries(&text, &wanted) {
+    match add_entries(&text, "user_owned:", &wanted, glob_matches) {
         Edit::NotUsed => Ok(Declared::NotUsed),
         Edit::Unchanged => Ok(Declared::AlreadyCovered),
         Edit::ByHand(entries) => Ok(Declared::ByHand(entries)),
@@ -55,12 +55,15 @@ pub fn declare(root: &Path, paths: &[PathBuf]) -> Result<Declared> {
     }
 }
 
-enum Edit {
+pub(super) enum Edit {
     NotUsed,
     Unchanged,
     ByHand(Vec<String>),
     Changed { text: String, added: Vec<String> },
 }
+
+/// Whether the list entry `pattern` covers `wanted`.
+pub(super) type Covers = fn(&str, &str) -> bool;
 
 /// The pattern an item line holds, unquoted and without a trailing comment.
 fn item_pattern(line: &str) -> Option<String> {
@@ -74,20 +77,20 @@ fn item_pattern(line: &str) -> Option<String> {
     Some(rest.split(" #").next().unwrap_or(rest).trim().to_string())
 }
 
-fn add_entries(text: &str, wanted: &[String]) -> Edit {
+pub(super) fn add_entries(text: &str, key_name: &str, wanted: &[String], covers: Covers) -> Edit {
     let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
-    let Some(key) = lines.iter().position(|l| l.starts_with("user_owned:")) else {
+    let Some(key) = lines.iter().position(|l| l.starts_with(key_name)) else {
         return Edit::NotUsed;
     };
     let inline = lines
         .get(key)
-        .and_then(|l| l.get("user_owned:".len()..))
+        .and_then(|l| l.get(key_name.len()..))
         .map_or("", str::trim);
     let missing = |patterns: &[String]| -> Vec<String> {
         wanted
             .iter()
-            .filter(|path| !patterns.iter().any(|p| glob_matches(p, path)))
+            .filter(|path| !patterns.iter().any(|p| covers(p, path)))
             .cloned()
             .collect()
     };
@@ -150,7 +153,7 @@ fn add_entries(text: &str, wanted: &[String]) -> Edit {
 /// Whether `pattern` (the `globset` syntax the manifest uses) covers `path`. Only `*`, `**` and
 /// `?` are understood; a pattern with a class or an alternation covers nothing here, so the path
 /// is declared explicitly rather than skipped by mistake.
-fn glob_matches(pattern: &str, path: &str) -> bool {
+pub(super) fn glob_matches(pattern: &str, path: &str) -> bool {
     if pattern.contains(['[', '{']) {
         return false;
     }

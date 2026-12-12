@@ -14,6 +14,7 @@
 //! - `make test` points to the test generator in the dev plugin
 
 mod extension;
+mod hook_rule;
 mod layout;
 mod names;
 mod plan;

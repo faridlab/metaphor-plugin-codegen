@@ -498,3 +498,162 @@ async fn ext_leaves_the_generated_file_alone_and_declares_the_extension() -> Tes
     );
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// make hook-rule
+// ---------------------------------------------------------------------------------------------
+
+fn hook_rule(stem: &str, id: &str, name: &str) -> MakeAction {
+    MakeAction::HookRule {
+        file_stem: stem.to_string(),
+        module: None,
+        id: id.to_string(),
+        name: name.to_string(),
+        error_code: "item_not_priced".to_string(),
+        entity: None,
+        when: "update".to_string(),
+    }
+}
+
+fn hooks_crate(dir: &Path) -> TestResult {
+    crate_root(dir)?;
+    write_generated(
+        dir,
+        "schema/hooks/cart.hook.yaml",
+        "# Cart hooks\n\nmodule: sample-service\nversion: 2\n\nrules:\n  - id: R1\n    name: a_cart_needs_an_owner\n    entity: Cart\n    when: create\n    assert: \"x\"\n    error_code: none\n    enforced_by: \"src/a.rs::b\"\n    justification: \"y\"\n\nstate_machines: []\n",
+    )?;
+    write_generated(
+        dir,
+        "schema/hooks/index.hook.yaml",
+        "module: sample-service\nversion: 2\n\n# Import all hook files.\nimports:\n  - cart.hook.yaml\n\nconfig: {}\n",
+    )?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_rule_is_appended_to_the_rules_list_before_the_next_key() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    hooks_crate(dir.path())?;
+    metaphor_codegen::commands::make::run(
+        dir.path(),
+        &hook_rule("cart", "R2", "a_cart_line_needs_a_price"),
+    )
+    .await?;
+    let text = fs::read_to_string(dir.path().join("schema/hooks/cart.hook.yaml"))?;
+    let new_rule = text.find("- id: R2").ok_or("the rule is there")?;
+    let next_key = text
+        .find("state_machines:")
+        .ok_or("the next key is there")?;
+    assert!(new_rule < next_key, "{text}");
+    assert!(text.starts_with("# Cart hooks\n"), "the header is kept");
+    assert!(
+        text.contains("    entity: Cart\n    when: update\n"),
+        "{text}"
+    );
+    assert!(text.contains("    error_code: item_not_priced\n"));
+    // Nothing about the first rule changed.
+    assert!(text.contains("  - id: R1\n    name: a_cart_needs_an_owner\n"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_missing_hook_file_is_created_and_imported_by_the_index() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    hooks_crate(dir.path())?;
+    metaphor_codegen::commands::make::run(
+        dir.path(),
+        &hook_rule("delivery-note", "R7", "a_note_needs_a_recipient"),
+    )
+    .await?;
+    let text = fs::read_to_string(dir.path().join("schema/hooks/delivery-note.hook.yaml"))?;
+    assert!(
+        text.contains("module: sample-service\nversion: 2\n\nrules:\n  # Written by"),
+        "{text}"
+    );
+    assert!(
+        text.contains("    entity: DeliveryNote\n"),
+        "the entity defaults to the stem"
+    );
+    let index = fs::read_to_string(dir.path().join("schema/hooks/index.hook.yaml"))?;
+    assert_eq!(
+        index,
+        "module: sample-service\nversion: 2\n\n# Import all hook files.\nimports:\n  - cart.hook.yaml\n  - delivery-note.hook.yaml\n\nconfig: {}\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_rule_id_that_exists_in_any_hook_file_is_refused() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    hooks_crate(dir.path())?;
+    write_generated(
+        dir.path(),
+        "schema/hooks/other.hook.yaml",
+        "rules:\n  - id: \"R5\"\n    name: x\n",
+    )?;
+    let layout = Layout::new(dir.path());
+    for id in ["R1", "R5"] {
+        let message = plan(
+            &hook_rule("cart", id, "a_cart_line_needs_a_price"),
+            &layout,
+            now(),
+        )
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+        assert!(message.contains("already declared"), "{id}: {message}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_name_that_is_not_a_snake_case_sentence_is_refused() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    hooks_crate(dir.path())?;
+    let layout = Layout::new(dir.path());
+    for name in [
+        "Cart needs a price",
+        "cart",
+        "two_words",
+        "a__b_c",
+        "a_cart_line_",
+    ] {
+        assert!(
+            plan(&hook_rule("cart", "R9", name), &layout, now()).is_err(),
+            "{name:?} should be refused"
+        );
+    }
+    for id in ["", "r9", "9", "R", "R9x"] {
+        assert!(
+            plan(
+                &hook_rule("cart", id, "a_cart_line_needs_a_price"),
+                &layout,
+                now()
+            )
+            .is_err(),
+            "id {id:?} should be refused"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_hook_file_that_keeps_its_rules_in_a_map_is_not_edited() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    write_generated(
+        dir.path(),
+        "schema/hooks/cart.hook.yaml",
+        "name: Cart\nrules:\n  needs_owner:\n    when: [create]\n",
+    )?;
+    let message = plan(
+        &hook_rule("cart", "R2", "a_cart_line_needs_a_price"),
+        &Layout::new(dir.path()),
+        now(),
+    )
+    .err()
+    .map(|e| e.to_string())
+    .unwrap_or_default();
+    assert!(message.contains("map"), "{message}");
+    Ok(())
+}

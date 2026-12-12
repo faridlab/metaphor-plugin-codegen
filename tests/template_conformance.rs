@@ -82,6 +82,24 @@ fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
             module: None,
             declarations: true,
         },
+        MakeAction::HookRule {
+            file_stem: "widget".to_string(),
+            module: None,
+            id: "R9001".to_string(),
+            name: "a_widget_line_needs_a_price".to_string(),
+            error_code: "item_not_priced".to_string(),
+            entity: None,
+            when: "update".to_string(),
+        },
+        MakeAction::HookRule {
+            file_stem: "existing".to_string(),
+            module: None,
+            id: "R9002".to_string(),
+            name: "a_widget_may_not_be_archived_twice".to_string(),
+            error_code: "widget_archived".to_string(),
+            entity: Some("Widget".to_string()),
+            when: "delete".to_string(),
+        },
         MakeAction::Service {
             name: format!("{name}Checker"),
             module: None,
@@ -140,7 +158,33 @@ fn write_fixture(root: &Path) {
         fs::create_dir_all(target.parent().expect("a parent")).expect("create dirs");
         fs::write(target, banner).expect("write a generated file");
     }
+    fs::create_dir_all(root.join("schema/hooks")).expect("create the hooks folder");
+    fs::write(root.join("schema/hooks/existing.hook.yaml"), HOOK_FIXTURE)
+        .expect("write a hook file");
+    fs::write(
+        root.join("schema/hooks/index.hook.yaml"),
+        "module: sample\nversion: 2\n\nimports:\n  - existing.hook.yaml\n",
+    )
+    .expect("write the hook index");
 }
+
+const HOOK_FIXTURE: &str = "\
+# An existing hook file.
+module: sample
+version: 2
+
+rules:
+  - id: R1
+    name: a_widget_needs_a_name
+    entity: Widget
+    when: create
+    assert: \"a widget is refused without a name\"
+    error_code: widget_name_missing
+    enforced_by: \"src/widget.rs::check\"
+    justification: \"Tested in src/widget_tests.rs.\"
+
+state_machines: []
+";
 
 /// What each command writes, one set per command and sample name, so the files of one command
 /// (a source file and its tests) are checked together and two commands that write the same path
@@ -274,9 +318,16 @@ fn check_everywhere(f: &PlannedFile, found: &mut Found) {
     if f.content.contains("{{") {
         found.add(f, "placeholder", "an unreplaced {{...}} marker is left");
     }
-    let jargon = re(
-        r"(?i)\b(reelay|serpa|bersihir|logia|etalase)\b|\bTODO\b|\bFIXME\b|\bwave\s*\d|\bH-\d|\bW\d\s*P\d|\bphase\s*\d|\bR\d{4}\b|\bDIT\s*#?\d|generated\s+by\s+(metaphor|backbone)",
-    );
+    // A rule id is data the user passed in, not session jargon.
+    let ids = if f.path.extension().is_some_and(|e| e == "yaml") {
+        ""
+    } else {
+        r"|\bR\d{4}\b"
+    };
+    let jargon = Regex::new(&format!(
+        r"(?i)\b(reelay|serpa|bersihir|logia|etalase)\b|\bTODO\b|\bFIXME\b|\bwave\s*\d|\bH-\d|\bW\d\s*P\d|\bphase\s*\d|\bDIT\s*#?\d|generated\s+by\s+(metaphor|backbone){ids}"
+    ))
+    .expect("a valid pattern");
     for hit in hits(&jargon, &f.content) {
         found.add(
             f,
@@ -304,6 +355,59 @@ fn check_sql(f: &PlannedFile, all: &[PlannedFile], found: &mut Found) {
             f,
             "migration",
             "a create-table down migration that does not drop the table",
+        );
+    }
+}
+
+/// A hook rule: every key the house ledger reads is there, and a new file has its header keys.
+fn check_yaml(f: &PlannedFile, found: &mut Found) {
+    let text = &f.content;
+    if f.path.to_string_lossy().ends_with("index.hook.yaml") {
+        if !text.contains("imports:") {
+            found.add(f, "yaml", "the hook index lost its imports list");
+        }
+        return;
+    }
+    for key in ["module:", "version: 2", "rules:"] {
+        if !text.lines().any(|l| l.starts_with(key)) {
+            found.add(f, "yaml", format!("the hook file has no top-level `{key}`"));
+        }
+    }
+    let rules: Vec<&str> = text
+        .lines()
+        .filter(|l| l.trim_start().starts_with("- id: "))
+        .collect();
+    if rules.is_empty() {
+        found.add(f, "yaml", "no rule was written");
+    }
+    // The last rule is the one just written: it must carry every key the ledger needs.
+    let tail = text.rsplit("- id: ").next().unwrap_or_default();
+    for key in [
+        "name:",
+        "entity:",
+        "when:",
+        "assert:",
+        "error_code:",
+        "enforced_by:",
+        "justification:",
+    ] {
+        if !tail.lines().any(|l| l.trim_start().starts_with(key)) {
+            found.add(f, "yaml", format!("the new rule has no `{key}`"));
+        }
+    }
+    let name = tail
+        .lines()
+        .find_map(|l| l.trim_start().strip_prefix("name: "))
+        .unwrap_or_default();
+    if name.split('_').count() < 3
+        || name
+            .chars()
+            .any(|c| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'))
+    {
+        found.add(
+            f,
+            "yaml",
+            format!("the rule name `{name}` is not a snake_case sentence"),
         );
     }
 }
@@ -637,6 +741,9 @@ fn rendered_templates_follow_the_house_rules() {
             }
             if f.path.extension().is_some_and(|e| e == "sql") {
                 check_sql(f, files, &mut found);
+            }
+            if f.path.extension().is_some_and(|e| e == "yaml") {
+                check_yaml(f, &mut found);
             }
         }
         check_rustfmt(files, &mut found);
