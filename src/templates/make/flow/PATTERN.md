@@ -25,5 +25,5 @@ async fn set_line(State(pool): State<PgPool>, Json(b): Json<Body>) -> Json<Cart>
 }
 ```
 
-✕ Breaks [NS06](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns06-pure-core-effects-at-the-edge): SQL and a business rule in the handler.
-✕ Breaks [NS02](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns02-never-panic-on-input): `unwrap` on a database call.
+- ✕ Breaks [NS06](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns06-pure-core-effects-at-the-edge): SQL and a business rule in the handler.
+- ✕ Breaks [NS02](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns02-never-panic-on-input): `unwrap` on a database call.

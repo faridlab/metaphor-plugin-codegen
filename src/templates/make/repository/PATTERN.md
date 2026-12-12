@@ -24,5 +24,5 @@ let row = sqlx::query("SELECT * FROM things WHERE id = $1")
     .await?;
 ```
 
-✕ Breaks [ADR-0008](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0008-company-read-fence-via-rls.md): a bare pool read lands on a connection with no fence, and sees nothing or everything.
-✕ Breaks [NS03](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns03-errors-are-typed-never-swallowed): `fetch_one` turns a missing row into an error that callers must guess at.
+- ✕ Breaks [ADR-0008](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0008-company-read-fence-via-rls.md): a bare pool read lands on a connection with no fence, and sees nothing or everything.
+- ✕ Breaks [NS03](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns03-errors-are-typed-never-swallowed): `fetch_one` turns a missing row into an error that callers must guess at.

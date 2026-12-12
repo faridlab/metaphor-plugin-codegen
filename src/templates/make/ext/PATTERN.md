@@ -22,5 +22,5 @@ pub fn my_extra_method(&self) { /* ... */ }
 // >>> CUSTOM
 ```
 
-✕ Breaks [ADR-0031](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0031-hand-code-lives-in-extension-files.md): the next regeneration merges, moves or drops the hand block.
-✕ Breaks [NS07](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns07-structure): generated and hand code share a file.
+- ✕ Breaks [ADR-0031](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0031-hand-code-lives-in-extension-files.md): the next regeneration merges, moves or drops the hand block.
+- ✕ Breaks [NS07](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns07-structure): generated and hand code share a file.

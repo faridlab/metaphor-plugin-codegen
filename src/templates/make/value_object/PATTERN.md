@@ -24,6 +24,6 @@ pub fn new(v: &str) -> anyhow::Result<Self> {
 }
 ```
 
-✕ Breaks [NS01](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns01-types-carry-the-meaning): a public field lets an invalid value exist.
-✕ Breaks [NS02](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns02-never-panic-on-input): `unwrap` on user input panics.
-✕ Breaks [NS03](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns03-errors-are-typed-never-swallowed): `anyhow` in a domain type.
+- ✕ Breaks [NS01](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns01-types-carry-the-meaning): a public field lets an invalid value exist.
+- ✕ Breaks [NS02](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns02-never-panic-on-input): `unwrap` on user input panics.
+- ✕ Breaks [NS03](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns03-errors-are-typed-never-swallowed): `anyhow` in a domain type.

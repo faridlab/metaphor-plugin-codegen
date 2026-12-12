@@ -22,5 +22,5 @@ return Err("quantity must be 0 to 999".to_string());   // the handler matches on
 if err.contains("quantity") { StatusCode::BAD_REQUEST } else { StatusCode::CONFLICT }
 ```
 
-✕ Breaks [NS03](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns03-errors-are-typed-never-swallowed): an error that is text cannot be matched safely.
-✕ Breaks [NS01](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns01-types-carry-the-meaning): the status is guessed from words.
+- ✕ Breaks [NS03](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns03-errors-are-typed-never-swallowed): an error that is text cannot be matched safely.
+- ✕ Breaks [NS01](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns01-types-carry-the-meaning): the status is guessed from words.

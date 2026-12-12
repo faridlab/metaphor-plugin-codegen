@@ -22,5 +22,5 @@ if order.status == "open" && !order.deleted && order.owner == user {   // copied
 }
 ```
 
-✕ Breaks [NS09](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns09-reuse-before-writing): the same condition is copied, and the copies drift.
-✕ Breaks [NS01](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns01-types-carry-the-meaning): a status compared as a string.
+- ✕ Breaks [NS09](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns09-reuse-before-writing): the same condition is copied, and the copies drift.
+- ✕ Breaks [NS01](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns01-types-carry-the-meaning): a status compared as a string.

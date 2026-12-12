@@ -22,5 +22,5 @@ apply(&pool, &event).await.ok();                     // a failure is swallowed
 // answers Ok: the relay stamps the event delivered
 ```
 
-✕ Breaks [NS03](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns03-errors-are-typed-never-swallowed): `let _` and `.ok()` swallow failures, and `Ok` for a dropped effect reads as delivered.
-✕ Breaks [ADR-0011](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0011-outbox-inbox-tenancy.md): the claim and the effect are not atomic, so a crash loses the effect or repeats it.
+- ✕ Breaks [NS03](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns03-errors-are-typed-never-swallowed): `let _` and `.ok()` swallow failures, and `Ok` for a dropped effect reads as delivered.
+- ✕ Breaks [ADR-0011](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0011-outbox-inbox-tenancy.md): the claim and the effect are not atomic, so a crash loses the effect or repeats it.

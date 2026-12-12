@@ -26,5 +26,5 @@ async fn read(Path(id): Path<String>) -> Json<Thing> {
 }
 ```
 
-✕ Breaks [ADR-0033](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0033-hybrid-rbac-permissions-declared-in-the-schema-grants-held-as-data.md): an unguarded route is reachable by everyone.
-✕ Breaks [NS03](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns03-errors-are-typed-never-swallowed): `unwrap_or_default` hides the failure and answers success.
+- ✕ Breaks [ADR-0033](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0033-hybrid-rbac-permissions-declared-in-the-schema-grants-held-as-data.md): an unguarded route is reachable by everyone.
+- ✕ Breaks [NS03](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns03-errors-are-typed-never-swallowed): `unwrap_or_default` hides the failure and answers success.

@@ -22,5 +22,5 @@ let rows = sqlx::query("SELECT * FROM things LIMIT $1 OFFSET $2")
     .bind(per_page).bind(offset).fetch_all(&pool).await?;
 ```
 
-✕ Breaks [NS02](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns02-never-panic-on-input): arithmetic on request data can panic or wrap.
-✕ Breaks [NS06](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns06-pure-core-effects-at-the-edge): SQL sits in the application layer.
+- ✕ Breaks [NS02](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns02-never-panic-on-input): arithmetic on request data can panic or wrap.
+- ✕ Breaks [NS06](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns06-pure-core-effects-at-the-edge): SQL sits in the application layer.

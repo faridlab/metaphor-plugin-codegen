@@ -21,5 +21,5 @@ The rule is a column constraint (declare it on the model), or it is not enforced
 // a cart line needs a price   (no id, no error code, no pointer, no test)
 ```
 
-✕ Breaks [ADR-0015](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0015-constraint-enforcement-declaration-and-hard-lint.md): a rule nobody can find, count or prove.
-✕ Breaks [NS08](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns08-comments-and-naming): prose that drifts from the code it describes.
+- ✕ Breaks [ADR-0015](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0015-constraint-enforcement-declaration-and-hard-lint.md): a rule nobody can find, count or prove.
+- ✕ Breaks [NS08](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns08-comments-and-naming): prose that drifts from the code it describes.

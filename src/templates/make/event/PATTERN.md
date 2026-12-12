@@ -24,4 +24,4 @@ impl OrderPlaced {
 }
 ```
 
-✕ Breaks [NS06](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns06-pure-core-effects-at-the-edge): a clock read in a constructor makes every test time-dependent.
+- ✕ Breaks [NS06](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns06-pure-core-effects-at-the-edge): a clock read in a constructor makes every test time-dependent.

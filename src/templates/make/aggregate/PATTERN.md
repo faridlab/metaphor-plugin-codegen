@@ -23,4 +23,4 @@ pub fn delete(&mut self) {
 }
 ```
 
-✕ Breaks [NS06](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns06-pure-core-effects-at-the-edge): a test cannot pin the time, and the same call gives a different value each run.
+- ✕ Breaks [NS06](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns06-pure-core-effects-at-the-edge): a test cannot pin the time, and the same call gives a different value each run.

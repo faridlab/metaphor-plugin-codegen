@@ -23,5 +23,5 @@ CREATE TABLE things (id UUID PRIMARY KEY, org_unit_id UUID NOT NULL, name TEXT);
 CREATE POLICY things_all ON things USING (true);
 ```
 
-✕ Breaks [ADR-0008](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0008-company-read-fence-via-rls.md): no `ENABLE` or `FORCE`: the policy guards nothing.
-✕ Breaks [ADR-0005](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0005-tenant-isolation-boundary.md): `USING (true)` and no `WITH CHECK`: every tenant reads and writes every row.
+- ✕ Breaks [ADR-0008](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0008-company-read-fence-via-rls.md): no `ENABLE` or `FORCE`: the policy guards nothing.
+- ✕ Breaks [ADR-0005](https://github.com/faridlab/metaphora/blob/main/docs/handbook/adr/0005-tenant-isolation-boundary.md): `USING (true)` and no `WITH CHECK`: every tenant reads and writes every row.

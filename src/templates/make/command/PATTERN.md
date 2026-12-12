@@ -24,5 +24,5 @@ pub async fn handle(&self, command: CreateOrder) -> anyhow::Result<Outcome> {
 }
 ```
 
-✕ Breaks [NS03](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns03-errors-are-typed-never-swallowed): a library error is `anyhow`, and a success that nothing checked hides every failure.
-✕ Breaks [NS06](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns06-pure-core-effects-at-the-edge): there is no port, so nothing can be proven without the real store.
+- ✕ Breaks [NS03](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns03-errors-are-typed-never-swallowed): a library error is `anyhow`, and a success that nothing checked hides every failure.
+- ✕ Breaks [NS06](https://github.com/faridlab/metaphora/blob/main/docs/handbook/rust-rules.md#ns06-pure-core-effects-at-the-edge): there is no port, so nothing can be proven without the real store.
