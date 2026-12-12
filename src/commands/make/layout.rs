@@ -143,6 +143,30 @@ impl Layout {
         self.dir("src/domain/aggregates", &["src/domain/aggregate"])
     }
 
+    /// Refusal enums and the pure rules of a flow: the hand-written entities folder.
+    #[must_use]
+    pub fn refusals(&self) -> PathBuf {
+        self.dir("src/domain/entities", &["src/domain/refusals"])
+    }
+
+    /// Hand-written application services.
+    #[must_use]
+    pub fn application_services(&self) -> PathBuf {
+        self.dir("src/application/services", &[])
+    }
+
+    /// Hand-written bus adapters and event consumers.
+    #[must_use]
+    pub fn messaging(&self) -> PathBuf {
+        self.dir("src/presentation/messaging", &[])
+    }
+
+    /// Hook (behaviour spec) files.
+    #[must_use]
+    pub fn hooks(&self) -> PathBuf {
+        self.dir("schema/hooks", &[])
+    }
+
     /// SQL migrations.
     #[must_use]
     pub fn migrations(&self) -> PathBuf {

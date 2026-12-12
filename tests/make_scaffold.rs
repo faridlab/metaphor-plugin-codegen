@@ -171,6 +171,7 @@ fn a_migration_is_stamped_with_the_given_time() -> TestResult {
         module: None,
         create: Some("widgets".to_string()),
         table: None,
+        rls: None,
     };
     let files = plan(&action, &Layout::new(dir.path()), now())?;
     let names: Vec<String> = files.iter().map(|f| f.path.display().to_string()).collect();

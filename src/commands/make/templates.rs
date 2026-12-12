@@ -30,6 +30,9 @@ pub(crate) const QUERY_TESTS: Template = template!("query/{{QUERY_NAME_SNAKE}}_t
 pub(crate) const AGGREGATE: Template = template!("aggregate/{{AGGREGATE_NAME_SNAKE}}.rs");
 pub(crate) const AGGREGATE_TESTS: Template =
     template!("aggregate/{{AGGREGATE_NAME_SNAKE}}_tests.rs");
+pub(crate) const REFUSAL: Template = template!("refusal/{{REFUSAL_NAME_SNAKE}}_refusal.rs");
+pub(crate) const REFUSAL_TESTS: Template =
+    template!("refusal/{{REFUSAL_NAME_SNAKE}}_refusal_tests.rs");
 pub(crate) const SERVICE: Template = template!("service/{{SERVICE_NAME_SNAKE}}.rs");
 pub(crate) const SERVICE_TESTS: Template = template!("service/{{SERVICE_NAME_SNAKE}}_tests.rs");
 pub(crate) const EVENT: Template = template!("event/{{EVENT_NAME_SNAKE}}.rs");
@@ -76,6 +79,8 @@ pub fn all() -> &'static [Template] {
         QUERY_TESTS,
         AGGREGATE,
         AGGREGATE_TESTS,
+        REFUSAL,
+        REFUSAL_TESTS,
         SERVICE,
         SERVICE_TESTS,
         EVENT,

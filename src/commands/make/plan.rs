@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::layout::Layout;
 use super::names::{to_snake_case, Names};
 use super::templates::{self, render, Template};
-use super::MakeAction;
+use super::{shapes, MakeAction};
 
 /// One file a `make` command creates.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,6 +28,9 @@ pub struct PlannedFile {
     /// A support file shared by several scaffolds: left alone when it already exists, instead of
     /// being reported as a conflict.
     pub keep_existing: bool,
+    /// The file is an existing one with a change applied (a rule appended to a hook file): the
+    /// content is the whole new text, and it is written over the old one.
+    pub replaces_existing: bool,
 }
 
 fn file(template: &Template, dir: &Path, file_name: &str, values: &[(&str, &str)]) -> PlannedFile {
@@ -37,11 +40,12 @@ fn file(template: &Template, dir: &Path, file_name: &str, values: &[(&str, &str)
         content: render(template, values),
         registers: Vec::new(),
         keep_existing: false,
+        replaces_existing: false,
     }
 }
 
 /// A source file that its folder's module file must declare.
-fn module_file(
+pub(super) fn module_file(
     template: &Template,
     dir: &Path,
     stem: &str,
@@ -59,7 +63,7 @@ fn tests_file(template: &Template, dir: &Path, stem: &str, values: &[(&str, &str
 }
 
 /// A source file with its sibling test file, both in `dir`.
-fn with_tests(
+pub(super) fn with_tests(
     (source, tests): (&Template, &Template),
     dir: &Path,
     stem: &str,
@@ -87,6 +91,11 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         MakeAction::Repository { name, database, .. } => plan_repository(name, database, layout),
         MakeAction::Handler { name, crud, .. } => plan_handler(name, *crud, layout),
         MakeAction::Aggregate { name, .. } => plan_aggregate(name, layout),
+        MakeAction::Refusal { name, .. } => shapes::plan_refusal(name, layout),
+        MakeAction::Flow { .. }
+        | MakeAction::HookRule { .. }
+        | MakeAction::Ext { .. }
+        | MakeAction::Consumer { .. } => Ok(Vec::new()),
         MakeAction::Service { name, .. } => plan_service(name, layout),
         MakeAction::Event { name, entity, .. } => plan_event(name, entity.as_deref(), layout),
         MakeAction::Migration {
@@ -332,4 +341,12 @@ fn plan_migration(
         file(up, &dir, &format!("{migration}.up.sql"), &values),
         file(down, &dir, &format!("{migration}.down.sql"), &values),
     ]
+}
+
+/// Steps `make` does not take for you, to print after the files are written: wiring that differs
+/// per repository, or a script that regenerates a manifest.
+#[must_use]
+pub fn follow_up(action: &MakeAction, layout: &Layout) -> Vec<String> {
+    let _ = (action, layout);
+    Vec::new()
 }

@@ -58,6 +58,10 @@ fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
             name: n(),
             module: None,
         },
+        MakeAction::Refusal {
+            name: n(),
+            module: None,
+        },
         MakeAction::Service {
             name: format!("{name}Checker"),
             module: None,
@@ -77,18 +81,21 @@ fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
             module: None,
             create: None,
             table: None,
+            rls: None,
         },
         MakeAction::Migration {
             name: "create_things".to_string(),
             module: None,
             create: Some(e()),
             table: None,
+            rls: None,
         },
         MakeAction::Migration {
             name: "alter_things".to_string(),
             module: None,
             create: None,
             table: Some(e()),
+            rls: None,
         },
         MakeAction::ValueObject {
             name: format!("{name}Code"),

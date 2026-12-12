@@ -16,6 +16,7 @@
 mod layout;
 mod names;
 mod plan;
+mod shapes;
 mod templates;
 mod user_owned;
 mod writer;
@@ -28,7 +29,7 @@ use std::path::Path;
 
 pub use layout::{resolve_crate, Layout};
 pub use names::Names;
-pub use plan::{plan, PlannedFile};
+pub use plan::{follow_up, plan, PlannedFile};
 pub use templates::{all as all_templates, render, Template};
 pub use user_owned::{declare, Declared};
 pub use writer::{write_all, ManualStep, WriteReport};
@@ -126,6 +127,98 @@ pub enum MakeAction {
         crud: bool,
     },
 
+    /// Create a hand-written flow in four layers: port, adapter, service and handler
+    #[command(name = "flow")]
+    Flow {
+        /// Flow name (e.g., `cart`, `delivery_note`)
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+
+        /// Entity the flow changes (e.g., `Cart`)
+        #[arg(short, long)]
+        entity: String,
+
+        /// The verb the flow performs, in snake case
+        #[arg(long, default_value = "apply")]
+        verb: String,
+    },
+
+    /// Create a refusal enum: why a call is turned down, with stable codes
+    #[command(name = "refusal")]
+    Refusal {
+        /// Refusal name (e.g., `cart`; the type is `CartRefusal`)
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+    },
+
+    /// Append a write-path rule to `schema/hooks/<file-stem>.hook.yaml`
+    #[command(name = "hook-rule")]
+    HookRule {
+        /// The hook file's stem (e.g., `cart` for `schema/hooks/cart.hook.yaml`)
+        file_stem: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+
+        /// The rule's stable id (e.g., `R1647`); it must be new across `schema/hooks/*.yaml`
+        #[arg(long)]
+        id: String,
+
+        /// The rule's name: a snake_case sentence (e.g., `a_cart_line_needs_a_price`)
+        #[arg(long)]
+        name: String,
+
+        /// The stable error code a client sees when the rule refuses
+        #[arg(long)]
+        error_code: String,
+
+        /// The entity the rule governs; defaults to the file stem in PascalCase
+        #[arg(long)]
+        entity: Option<String>,
+
+        /// When it applies: create, update, delete or read
+        #[arg(long, default_value = "update", value_parser = ["create", "update", "delete", "read"])]
+        when: String,
+    },
+
+    /// Create the hand-code extension file beside a generated file (ADR-0031)
+    #[command(name = "ext")]
+    Ext {
+        /// The generated file (e.g., `src/application/services/order_service.rs`)
+        path: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+
+        /// For `src/lib.rs`: write the crate's `src/mod.ext.rs` (declarations) instead of
+        /// `src/lib.ext.rs` (the module's extension state)
+        #[arg(long)]
+        declarations: bool,
+    },
+
+    /// Create an idempotent event consumer: the inbox claim and the effect in one transaction
+    #[command(name = "consumer")]
+    Consumer {
+        /// Consumer name (e.g., `commission`)
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+
+        /// The event it consumes (e.g., `order_placed`), made by `make event`
+        #[arg(short, long)]
+        event: String,
+    },
+
     /// Create an aggregate root that is handed the time instead of reading the clock
     #[command(name = "aggregate")]
     Aggregate {
@@ -195,6 +288,11 @@ pub enum MakeAction {
         /// Alter table migration
         #[arg(long)]
         table: Option<String>,
+
+        /// Fence the table with row-level security: `org` (the request's org scope), `company`
+        /// (the request's company) or `actor` (the acting user). Needs `--create` or `--table`.
+        #[arg(long, value_parser = ["org", "company", "actor"])]
+        rls: Option<String>,
     },
 
     /// Create a value object
@@ -231,6 +329,11 @@ impl MakeAction {
             | MakeAction::Repository { module, .. }
             | MakeAction::Handler { module, .. }
             | MakeAction::Aggregate { module, .. }
+            | MakeAction::Flow { module, .. }
+            | MakeAction::Refusal { module, .. }
+            | MakeAction::HookRule { module, .. }
+            | MakeAction::Ext { module, .. }
+            | MakeAction::Consumer { module, .. }
             | MakeAction::Service { module, .. }
             | MakeAction::Event { module, .. }
             | MakeAction::Test { module, .. }
@@ -276,8 +379,19 @@ pub async fn run(cwd: &Path, action: &MakeAction) -> Result<()> {
             let root = resolve_crate(cwd, action.module())?;
             let files = plan(action, &Layout::new(&root), Utc::now())?;
             let report = write_all(&root, &files)?;
-            let declared = declare(&root, &report.created)?;
+            // Only what the generator could overwrite or delete needs declaring: not the schema
+            // sources it reads.
+            let to_declare: Vec<_> = report
+                .created
+                .iter()
+                .filter(|p| !p.starts_with("schema"))
+                .cloned()
+                .collect();
+            let declared = declare(&root, &to_declare)?;
             print_report(&report, &declared);
+            for line in follow_up(action, &Layout::new(&root)) {
+                println!("  {} {line}", "next".yellow());
+            }
             Ok(())
         }
     }
