@@ -32,7 +32,8 @@ same files.
 ### Folders
 
 A folder that already exists in the crate wins over the default, so `make` follows the crate's own
-naming. The defaults are the plural, hand-written folder names the house layout documents
+naming, except one whose `mod.rs` is generated and has no `mod.ext.rs` hook: it cannot take hand code
+until a regeneration, so the hand-written plural is used instead. The defaults are the plural, hand-written folder names the house layout documents
 (`docs/architecture/layers.md` in the services); the bare singular names belong to generated code in
 the crates that generate any.
 

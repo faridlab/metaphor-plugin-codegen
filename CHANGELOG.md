@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   separates a retry from a rejection, a Postgres adapter and tests on a fake ledger.
 - A file `make` writes under `schema/` (a hook file) is not added to `user_owned`: the schema
   tool reads those and never overwrites them.
+- A folder whose `mod.rs` is generated and has no `mod.ext.rs` hook (a crate's bare `event/` folder, say)
+  is no longer chosen for new hand code: `make` prefers the hand-written plural (`events/`), which it
+  declares in the parent's `mod.ext.rs`, so the new file is part of the crate without a regeneration.
 - `tests/template_conformance.rs` also checks the YAML and SQL output (required keys, snake case
   rule names, matching up and down objects, `ENABLE` and `FORCE` for a fenced table), and
   `tests/template_compile.rs` builds the flow, refusal and consumer output too.

@@ -916,3 +916,30 @@ fn a_consumer_writes_the_service_and_the_adapter_and_names_the_event_module() ->
     );
     Ok(())
 }
+
+#[test]
+fn a_generated_folder_with_no_extension_hook_gives_way_to_the_hand_written_plural() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    write_generated(dir.path(), "src/domain/event/mod.rs", GENERATED)?;
+    let action = MakeAction::Event {
+        name: "OrderShipped".to_string(),
+        module: None,
+        entity: None,
+    };
+    let files = plan(&action, &Layout::new(dir.path()), now())?;
+    assert!(
+        files
+            .iter()
+            .all(|f| f.path.starts_with("src/domain/events/")),
+        "the generated src/domain/event cannot take hand code: {:?}",
+        paths(&files)
+    );
+    // With a hook the generated folder is fine to use.
+    write_generated(dir.path(), "src/domain/event/mod.ext.rs", "")?;
+    let files = plan(&action, &Layout::new(dir.path()), now())?;
+    assert!(files
+        .iter()
+        .all(|f| f.path.starts_with("src/domain/event/")));
+    Ok(())
+}
