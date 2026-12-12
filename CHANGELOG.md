@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
 ### Fixed
 
 - `metaphor make` works in a single-crate repository. It used to look for `libs/modules/<module>`
@@ -197,6 +199,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Modules are discovered via the `metaphor.yaml` workspace manifest.
 
 [Unreleased]: #unreleased
+[0.3.0]: #030
 [0.2.0]: #020
 [0.1.9]: #019
 [0.1.8]: #018
