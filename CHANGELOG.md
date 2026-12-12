@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-12
+
 ### Added
 
 - `make patterns --out <dir> [--check]`: one Markdown page per make command, rendered from the command's
@@ -279,6 +281,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Modules are discovered via the `metaphor.yaml` workspace manifest.
 
 [Unreleased]: #unreleased
+[0.5.0]: #050
 [0.4.0]: #040
 [0.3.1]: #031
 [0.3.0]: #030
