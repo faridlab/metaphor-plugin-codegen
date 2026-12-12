@@ -4,7 +4,7 @@
 //! them on disk, and the conformance test renders every command through the same function, so
 //! what the test checks is exactly what a user gets.
 
-use anyhow::Result;
+use anyhow::{bail, Result};
 use chrono::{DateTime, Utc};
 use std::path::{Path, PathBuf};
 
@@ -125,32 +125,22 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
                 ],
             )])
         }
-        MakeAction::Event {
-            name,
-            module,
-            entity,
-        } => {
+        MakeAction::Event { name, entity, .. } => {
             let n = Names::parse(name)?;
             let entity_snake = entity.as_deref().map_or_else(
                 || Ok("entity".to_string()),
                 |e| Names::parse(e).map(|e| e.snake),
             )?;
-            let module_label = module.as_deref().unwrap_or_default();
-            let values = [
-                ("EVENT_NAME", n.pascal.as_str()),
-                ("EVENT_NAME_SNAKE", n.snake.as_str()),
-                ("ENTITY_NAME_SNAKE", entity_snake.as_str()),
-                ("MODULE_NAME", module_label),
-            ];
-            Ok(vec![
-                file(
-                    &templates::EVENT_PROTO,
-                    Path::new("proto/domain/event"),
-                    &format!("{}.proto", n.snake),
-                    &values,
-                ),
-                module_file(&templates::EVENT, &layout.events(), &n.snake, &values),
-            ])
+            Ok(vec![module_file(
+                &templates::EVENT,
+                &layout.events(),
+                &n.snake,
+                &[
+                    ("EVENT_NAME", &n.pascal),
+                    ("EVENT_NAME_SNAKE", &n.snake),
+                    ("ENTITY_NAME_SNAKE", &entity_snake),
+                ],
+            )])
         }
         MakeAction::Migration {
             name,
@@ -158,28 +148,17 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
             table,
             ..
         } => plan_migration(name, create.as_deref(), table.as_deref(), layout, now),
-        MakeAction::ValueObject { name, module } => {
+        MakeAction::ValueObject { name, .. } => {
             let n = Names::parse(name)?;
-            let module_label = module.as_deref().unwrap_or_default();
-            let values = [
-                ("VALUE_OBJECT_NAME", n.pascal.as_str()),
-                ("VALUE_OBJECT_NAME_SNAKE", n.snake.as_str()),
-                ("MODULE_NAME", module_label),
-            ];
-            Ok(vec![
-                file(
-                    &templates::VALUE_OBJECT_PROTO,
-                    Path::new("proto/domain/value_object"),
-                    &format!("{}.proto", n.snake),
-                    &values,
-                ),
-                module_file(
-                    &templates::VALUE_OBJECT,
-                    &layout.value_objects(),
-                    &n.snake,
-                    &values,
-                ),
-            ])
+            Ok(vec![module_file(
+                &templates::VALUE_OBJECT,
+                &layout.value_objects(),
+                &n.snake,
+                &[
+                    ("VALUE_OBJECT_NAME", &n.pascal),
+                    ("VALUE_OBJECT_NAME_SNAKE", &n.snake),
+                ],
+            )])
         }
         MakeAction::Specification { name, .. } => {
             let n = Names::parse(name)?;
@@ -194,17 +173,15 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
 }
 
 fn plan_repository(name: &str, database: &str, layout: &Layout) -> Result<Vec<PlannedFile>> {
+    if database != "postgres" {
+        bail!("database '{database}' is not supported: make repository writes a Postgres implementation");
+    }
     let n = Names::parse(name)?;
     let values = [
         ("ENTITY_NAME", n.pascal.as_str()),
         ("ENTITY_NAME_SNAKE", n.snake.as_str()),
         ("COLLECTION", n.plural.as_str()),
     ];
-    let (implementation, prefix) = if database == "postgres" {
-        (&templates::REPOSITORY_POSTGRES, "postgres")
-    } else {
-        (&templates::REPOSITORY_MONGO, "mongo")
-    };
     Ok(vec![
         module_file(
             &templates::REPOSITORY_TRAIT,
@@ -213,9 +190,9 @@ fn plan_repository(name: &str, database: &str, layout: &Layout) -> Result<Vec<Pl
             &values,
         ),
         module_file(
-            implementation,
+            &templates::REPOSITORY_POSTGRES,
             &layout.persistence(),
-            &format!("{prefix}_{}_repository", n.snake),
+            &format!("postgres_{}_repository", n.snake),
             &values,
         ),
     ])

@@ -27,16 +27,11 @@ pub const COMMAND: Template = template!("command/{{COMMAND_NAME_SNAKE}}.rs");
 pub const QUERY: Template = template!("query/{{QUERY_NAME_SNAKE}}.rs");
 pub const SERVICE: Template = template!("service/{{SERVICE_NAME_SNAKE}}.rs");
 pub const EVENT: Template = template!("event/{{EVENT_NAME_SNAKE}}.rs");
-pub const EVENT_PROTO: Template = template!("event/{{EVENT_NAME_SNAKE}}.proto");
 pub const SPECIFICATION: Template = template!("specification/{{SPEC_NAME_SNAKE}}.rs");
 pub const VALUE_OBJECT: Template = template!("value_object/{{VALUE_OBJECT_NAME_SNAKE}}.rs");
-pub const VALUE_OBJECT_PROTO: Template =
-    template!("value_object/{{VALUE_OBJECT_NAME_SNAKE}}.proto");
 pub const REPOSITORY_TRAIT: Template = template!("repository/{{ENTITY_NAME_SNAKE}}_repository.rs");
 pub const REPOSITORY_POSTGRES: Template =
     template!("repository/postgres_{{ENTITY_NAME_SNAKE}}_repository.rs");
-pub const REPOSITORY_MONGO: Template =
-    template!("repository/mongo_{{ENTITY_NAME_SNAKE}}_repository.rs");
 pub const HANDLER: Template = template!("handler/{{HANDLER_NAME_SNAKE}}_handler.rs");
 pub const HANDLER_CRUD: Template = template!("handler/{{HANDLER_NAME_SNAKE}}_crud_handler.rs");
 pub const MIGRATION_PLAIN_UP: Template = template!("migration/{{MIGRATION_NAME}}.up.sql");
@@ -54,13 +49,10 @@ pub fn all() -> &'static [Template] {
         QUERY,
         SERVICE,
         EVENT,
-        EVENT_PROTO,
         SPECIFICATION,
         VALUE_OBJECT,
-        VALUE_OBJECT_PROTO,
         REPOSITORY_TRAIT,
         REPOSITORY_POSTGRES,
-        REPOSITORY_MONGO,
         HANDLER,
         HANDLER_CRUD,
         MIGRATION_PLAIN_UP,

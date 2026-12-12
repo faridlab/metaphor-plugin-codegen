@@ -444,17 +444,6 @@ pub fn get_module_template_dir() -> std::path::PathBuf {
         .join("module")
 }
 
-/// Get template directory path for entity templates
-pub fn get_entity_template_dir() -> std::path::PathBuf {
-    let current_dir = std::env::current_dir().unwrap_or_default();
-    current_dir
-        .join("crates")
-        .join("metaphor-cli")
-        .join("src")
-        .join("templates")
-        .join("entity")
-}
-
 /// Get template directory path for CRUD templates
 pub fn get_crud_template_dir() -> std::path::PathBuf {
     let current_dir = std::env::current_dir().unwrap_or_default();
@@ -464,17 +453,6 @@ pub fn get_crud_template_dir() -> std::path::PathBuf {
         .join("src")
         .join("templates")
         .join("crud")
-}
-
-/// Get template directory path for aggregate templates
-pub fn get_aggregate_template_dir() -> std::path::PathBuf {
-    let current_dir = std::env::current_dir().unwrap_or_default();
-    current_dir
-        .join("crates")
-        .join("metaphor-cli")
-        .join("src")
-        .join("templates")
-        .join("aggregate")
 }
 
 #[cfg(test)]
