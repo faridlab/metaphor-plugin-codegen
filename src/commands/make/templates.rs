@@ -43,6 +43,19 @@ pub(crate) const CONSUMER_TESTS: Template =
     template!("consumer/{{CONSUMER_NAME_SNAKE}}_consumer_tests.rs");
 pub(crate) const CONSUMER_STORE: Template =
     template!("consumer/{{CONSUMER_NAME_SNAKE}}_consumer_store.rs");
+pub(crate) const FLOW_DOMAIN: Template = template!("flow/{{FLOW_NAME_SNAKE}}.rs");
+pub(crate) const FLOW_DOMAIN_TESTS: Template = template!("flow/{{FLOW_NAME_SNAKE}}_tests.rs");
+pub(crate) const FLOW_PORT: Template = template!("flow/{{FLOW_NAME_SNAKE}}_repository.rs");
+pub(crate) const FLOW_PORT_TESTS: Template =
+    template!("flow/{{FLOW_NAME_SNAKE}}_repository_tests.rs");
+pub(crate) const FLOW_ADAPTER: Template =
+    template!("flow/postgres_{{FLOW_NAME_SNAKE}}_repository.rs");
+pub(crate) const FLOW_SERVICE: Template = template!("flow/{{FLOW_NAME_SNAKE}}_service.rs");
+pub(crate) const FLOW_SERVICE_TESTS: Template =
+    template!("flow/{{FLOW_NAME_SNAKE}}_service_tests.rs");
+pub(crate) const FLOW_HANDLER: Template = template!("flow/{{FLOW_NAME_SNAKE}}_handler.rs");
+pub(crate) const FLOW_HANDLER_TESTS: Template =
+    template!("flow/{{FLOW_NAME_SNAKE}}_handler_tests.rs");
 pub(crate) const SERVICE: Template = template!("service/{{SERVICE_NAME_SNAKE}}.rs");
 pub(crate) const SERVICE_TESTS: Template = template!("service/{{SERVICE_NAME_SNAKE}}_tests.rs");
 pub(crate) const EVENT: Template = template!("event/{{EVENT_NAME_SNAKE}}.rs");
@@ -103,6 +116,15 @@ pub fn all() -> &'static [Template] {
         CONSUMER,
         CONSUMER_TESTS,
         CONSUMER_STORE,
+        FLOW_DOMAIN,
+        FLOW_DOMAIN_TESTS,
+        FLOW_PORT,
+        FLOW_PORT_TESTS,
+        FLOW_ADAPTER,
+        FLOW_SERVICE,
+        FLOW_SERVICE_TESTS,
+        FLOW_HANDLER,
+        FLOW_HANDLER_TESTS,
         SERVICE,
         SERVICE_TESTS,
         EVENT,

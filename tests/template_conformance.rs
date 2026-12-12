@@ -105,6 +105,12 @@ fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
             module: None,
             event: format!("{name}Created"),
         },
+        MakeAction::Flow {
+            name: n(),
+            module: None,
+            entity: e(),
+            verb: "set_line".to_string(),
+        },
         MakeAction::Service {
             name: format!("{name}Checker"),
             module: None,

@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use std::path::{Path, PathBuf};
 
 use super::layout::Layout;
-use super::names::{to_snake_case, Names};
+use super::names::Names;
 use super::templates::{self, render, Template};
 use super::{extension, hook_rule, shapes, MakeAction};
 
@@ -120,7 +120,9 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
             },
         ),
         MakeAction::Consumer { name, event, .. } => shapes::plan_consumer(name, event, layout),
-        MakeAction::Flow { .. } => Ok(Vec::new()),
+        MakeAction::Flow {
+            name, entity, verb, ..
+        } => shapes::plan_flow(name, entity, verb, layout),
         MakeAction::Service { name, .. } => plan_service(name, layout),
         MakeAction::Event { name, entity, .. } => plan_event(name, entity.as_deref(), layout),
         MakeAction::Migration {
@@ -292,15 +294,7 @@ fn plan_repository(name: &str, database: &str, layout: &Layout) -> Result<Vec<Pl
     ];
     let persistence = layout.persistence();
     let stem = format!("{}_repository", n.snake);
-    // The error type every port returns, and the conversion from the database's error, are shared
-    // by all repositories: written once, then left alone.
-    let shared =
-        |template: &Template, dir: &Path, name: &str, registers: Vec<String>| PlannedFile {
-            registers,
-            keep_existing: true,
-            ..file_of(template, dir, name, &values)
-        };
-    Ok(vec![
+    let mut files = vec![
         module_file(&templates::REPOSITORY_TRAIT, &ports, &stem, &values),
         module_file(
             &templates::REPOSITORY_POSTGRES,
@@ -308,9 +302,28 @@ fn plan_repository(name: &str, database: &str, layout: &Layout) -> Result<Vec<Pl
             &stem,
             &values,
         ),
+    ];
+    files.extend(shared_repository_files(&ports, &persistence, &values));
+    Ok(files)
+}
+
+/// The error type every port returns, and the conversion from the database's error, are shared
+/// by all repositories: written once, then left alone.
+pub(super) fn shared_repository_files(
+    ports: &Path,
+    persistence: &Path,
+    values: &[(&str, &str)],
+) -> Vec<PlannedFile> {
+    let shared =
+        |template: &Template, dir: &Path, name: &str, registers: Vec<String>| PlannedFile {
+            registers,
+            keep_existing: true,
+            ..file_of(template, dir, name, values)
+        };
+    vec![
         shared(
             &templates::REPOSITORY_ERROR,
-            &ports,
+            ports,
             "repository_error.rs",
             vec![
                 "pub mod repository_error;".to_string(),
@@ -319,17 +332,17 @@ fn plan_repository(name: &str, database: &str, layout: &Layout) -> Result<Vec<Pl
         ),
         shared(
             &templates::REPOSITORY_ERROR_TESTS,
-            &ports,
+            ports,
             "repository_error_tests.rs",
             Vec::new(),
         ),
         shared(
             &templates::REPOSITORY_ERROR_EDGE,
-            &persistence,
+            persistence,
             "repository_error_edge.rs",
             vec!["mod repository_error_edge;".to_string()],
         ),
-    ])
+    ]
 }
 
 /// A fence for `--rls`: the column it reads, the setting the request connection carries, and the
@@ -458,6 +471,7 @@ pub fn follow_up(action: &MakeAction, layout: &Layout) -> Vec<String> {
             "run `metaphor schema generate` so {path} declares its extension: the generator adds \
              that line only once the extension file exists, and a generated file is never edited by hand"
         )],
+        MakeAction::Flow { name, verb, .. } => flow_follow_up(name, verb, layout),
         MakeAction::Consumer { name, event, .. } => {
             let (Ok(n), Ok(e)) = (Names::parse(name), Names::parse(event)) else {
                 return Vec::new();
@@ -501,4 +515,36 @@ fn migration_follow_up(root: &Path, fenced: bool) -> Vec<String> {
         );
     }
     steps
+}
+
+/// How a flow joins the router: the line to add differs per repository, so `make` prints it.
+fn flow_follow_up(name: &str, verb: &str, layout: &Layout) -> Vec<String> {
+    let Ok(n) = Names::parse(name) else {
+        return Vec::new();
+    };
+    let handlers = layout.handlers();
+    let services = layout.application_services();
+    let persistence = layout.persistence();
+    let module = |dir: &Path| {
+        dir.strip_prefix("src")
+            .unwrap_or(dir)
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("::")
+    };
+    vec![
+        format!(
+            "mount the routes where the other /v1 routes are merged (the router differs per repository, so make does not edit it): `.merge(crate::{h}::{s}_handler::routes(std::sync::Arc::new(crate::{a}::{s}_service::{p}Service::new(std::sync::Arc::new(crate::{i}::{s}_repository::{p}RepositoryImpl::new(pool.clone()))))))`",
+            h = module(&handlers),
+            a = module(&services),
+            i = module(&persistence),
+            s = n.snake,
+            p = n.pascal,
+        ),
+        format!(
+            "adjust the SQL in {s}_repository.rs to the real table and columns, and replace the {verb} rule in the domain file ({s}.rs) with the domain's own",
+            s = n.snake,
+        ),
+    ]
 }

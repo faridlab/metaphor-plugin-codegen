@@ -34,7 +34,7 @@ fn only_a_wrong_input_is_a_bad_request() {
 #[test]
 fn every_refusal_says_what_it_means() {
     for refusal in {{REFUSAL_NAME}}Refusal::ALL {
-        assert!(!refusal.message().is_empty());
+        assert_ne!(refusal.message(), "");
         assert_eq!(refusal.to_string(), refusal.message());
     }
 }
