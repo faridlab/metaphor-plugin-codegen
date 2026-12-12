@@ -46,6 +46,9 @@ pub const REPOSITORY_ERROR_TESTS: Template = template!("repository/repository_er
 pub const REPOSITORY_ERROR_EDGE: Template = template!("repository/repository_error_edge.rs");
 pub const HANDLER: Template = template!("handler/{{HANDLER_NAME_SNAKE}}_handler.rs");
 pub const HANDLER_CRUD: Template = template!("handler/{{HANDLER_NAME_SNAKE}}_crud_handler.rs");
+pub const HANDLER_TESTS: Template = template!("handler/{{HANDLER_NAME_SNAKE}}_handler_tests.rs");
+pub const HANDLER_CRUD_TESTS: Template =
+    template!("handler/{{HANDLER_NAME_SNAKE}}_crud_handler_tests.rs");
 pub const MIGRATION_PLAIN_UP: Template = template!("migration/{{MIGRATION_NAME}}.up.sql");
 pub const MIGRATION_PLAIN_DOWN: Template = template!("migration/{{MIGRATION_NAME}}.down.sql");
 pub const MIGRATION_CREATE_UP: Template = template!("migration/create_{{TABLE_NAME}}.up.sql");
@@ -78,6 +81,8 @@ pub fn all() -> &'static [Template] {
         REPOSITORY_ERROR_EDGE,
         HANDLER,
         HANDLER_CRUD,
+        HANDLER_TESTS,
+        HANDLER_CRUD_TESTS,
         MIGRATION_PLAIN_UP,
         MIGRATION_PLAIN_DOWN,
         MIGRATION_CREATE_UP,

@@ -102,21 +102,23 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         MakeAction::Repository { name, database, .. } => plan_repository(name, database, layout),
         MakeAction::Handler { name, crud, .. } => {
             let n = Names::parse(name)?;
-            let template = if *crud {
-                &templates::HANDLER_CRUD
+            let (template, tests) = if *crud {
+                (&templates::HANDLER_CRUD, &templates::HANDLER_CRUD_TESTS)
             } else {
-                &templates::HANDLER
+                (&templates::HANDLER, &templates::HANDLER_TESTS)
             };
-            Ok(vec![module_file(
-                template,
-                &layout.handlers(),
-                &format!("{}_handler", n.snake),
-                &[
-                    ("HANDLER_NAME", &n.pascal),
-                    ("HANDLER_NAME_SNAKE", &n.snake),
-                    ("COLLECTION", &n.plural),
-                ],
-            )])
+            let dir = layout.handlers();
+            let stem = format!("{}_handler", n.snake);
+            let values = [
+                ("HANDLER_NAME", n.pascal.as_str()),
+                ("HANDLER_NAME_SNAKE", n.snake.as_str()),
+                ("HANDLER_NAME_WORDS", n.words.as_str()),
+                ("COLLECTION", n.plural.as_str()),
+            ];
+            Ok(vec![
+                module_file(template, &dir, &stem, &values),
+                tests_file(tests, &dir, &stem, &values),
+            ])
         }
         MakeAction::Aggregate { name, .. } => {
             let n = Names::parse(name)?;
