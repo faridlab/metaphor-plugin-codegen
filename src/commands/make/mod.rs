@@ -13,6 +13,7 @@
 //! - `make migration` creates a migration with its up and down files
 //! - `make test` points to the test generator in the dev plugin
 
+mod extension;
 mod layout;
 mod names;
 mod plan;

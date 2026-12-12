@@ -105,7 +105,7 @@ enum Target {
     Generated(PathBuf),
 }
 
-fn has_banner(text: &str) -> bool {
+pub(super) fn has_banner(text: &str) -> bool {
     BANNER.as_ref().is_some_and(|banner| {
         text.lines()
             .take(HEADER_WINDOW_LINES)

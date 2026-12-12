@@ -33,6 +33,9 @@ pub(crate) const AGGREGATE_TESTS: Template =
 pub(crate) const REFUSAL: Template = template!("refusal/{{REFUSAL_NAME_SNAKE}}_refusal.rs");
 pub(crate) const REFUSAL_TESTS: Template =
     template!("refusal/{{REFUSAL_NAME_SNAKE}}_refusal_tests.rs");
+pub(crate) const EXT_MOD: Template = template!("ext/mod.ext.rs");
+pub(crate) const EXT_ITEM: Template = template!("ext/{{EXT_STEM}}.ext.rs");
+pub(crate) const EXT_LIB: Template = template!("ext/lib.ext.rs");
 pub(crate) const SERVICE: Template = template!("service/{{SERVICE_NAME_SNAKE}}.rs");
 pub(crate) const SERVICE_TESTS: Template = template!("service/{{SERVICE_NAME_SNAKE}}_tests.rs");
 pub(crate) const EVENT: Template = template!("event/{{EVENT_NAME_SNAKE}}.rs");
@@ -81,6 +84,9 @@ pub fn all() -> &'static [Template] {
         AGGREGATE_TESTS,
         REFUSAL,
         REFUSAL_TESTS,
+        EXT_MOD,
+        EXT_ITEM,
+        EXT_LIB,
         SERVICE,
         SERVICE_TESTS,
         EVENT,

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::layout::Layout;
 use super::names::{to_snake_case, Names};
 use super::templates::{self, render, Template};
-use super::{shapes, MakeAction};
+use super::{extension, shapes, MakeAction};
 
 /// One file a `make` command creates.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +33,7 @@ pub struct PlannedFile {
     pub replaces_existing: bool,
 }
 
-fn file(template: &Template, dir: &Path, file_name: &str, values: &[(&str, &str)]) -> PlannedFile {
+pub(super) fn file_of(template: &Template, dir: &Path, file_name: &str, values: &[(&str, &str)]) -> PlannedFile {
     PlannedFile {
         template: template.id,
         path: dir.join(file_name),
@@ -53,13 +53,13 @@ pub(super) fn module_file(
 ) -> PlannedFile {
     PlannedFile {
         registers: vec![format!("pub mod {stem};")],
-        ..file(template, dir, &format!("{stem}.rs"), values)
+        ..file_of(template, dir, &format!("{stem}.rs"), values)
     }
 }
 
 /// A unit-test file beside its source file; the source declares it, so it is not registered.
 fn tests_file(template: &Template, dir: &Path, stem: &str, values: &[(&str, &str)]) -> PlannedFile {
-    file(template, dir, &format!("{stem}_tests.rs"), values)
+    file_of(template, dir, &format!("{stem}_tests.rs"), values)
 }
 
 /// A source file with its sibling test file, both in `dir`.
@@ -92,10 +92,12 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         MakeAction::Handler { name, crud, .. } => plan_handler(name, *crud, layout),
         MakeAction::Aggregate { name, .. } => plan_aggregate(name, layout),
         MakeAction::Refusal { name, .. } => shapes::plan_refusal(name, layout),
-        MakeAction::Flow { .. }
-        | MakeAction::HookRule { .. }
-        | MakeAction::Ext { .. }
-        | MakeAction::Consumer { .. } => Ok(Vec::new()),
+        MakeAction::Ext {
+            path, declarations, ..
+        } => extension::plan_ext(layout.root(), path, *declarations),
+        MakeAction::Flow { .. } | MakeAction::HookRule { .. } | MakeAction::Consumer { .. } => {
+            Ok(Vec::new())
+        }
         MakeAction::Service { name, .. } => plan_service(name, layout),
         MakeAction::Event { name, entity, .. } => plan_event(name, entity.as_deref(), layout),
         MakeAction::Migration {
@@ -271,7 +273,7 @@ fn plan_repository(name: &str, database: &str, layout: &Layout) -> Result<Vec<Pl
         |template: &Template, dir: &Path, name: &str, registers: Vec<String>| PlannedFile {
             registers,
             keep_existing: true,
-            ..file(template, dir, name, &values)
+            ..file_of(template, dir, name, &values)
         };
     Ok(vec![
         module_file(&templates::REPOSITORY_TRAIT, &ports, &stem, &values),
@@ -338,8 +340,8 @@ fn plan_migration(
         ("TABLE_NAME", table_name.as_str()),
     ];
     vec![
-        file(up, &dir, &format!("{migration}.up.sql"), &values),
-        file(down, &dir, &format!("{migration}.down.sql"), &values),
+        file_of(up, &dir, &format!("{migration}.up.sql"), &values),
+        file_of(down, &dir, &format!("{migration}.down.sql"), &values),
     ]
 }
 
@@ -347,6 +349,14 @@ fn plan_migration(
 /// per repository, or a script that regenerates a manifest.
 #[must_use]
 pub fn follow_up(action: &MakeAction, layout: &Layout) -> Vec<String> {
-    let _ = (action, layout);
-    Vec::new()
+    match action {
+        MakeAction::Ext { path, .. } => vec![format!(
+            "run `metaphor schema generate` so {path} declares its extension: the generator adds \
+             that line only once the extension file exists, and a generated file is never edited by hand"
+        )],
+        _ => {
+            let _ = layout;
+            Vec::new()
+        }
+    }
 }
