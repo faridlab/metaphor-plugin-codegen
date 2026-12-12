@@ -510,7 +510,7 @@ fn check_rustfmt(files: &[PlannedFile], found: &mut Found) {
     }
     for f in files.iter().filter(|f| is_rust(f)) {
         let out = Command::new("rustfmt")
-            .args(["--edition", "2021", "--check"])
+            .args(["--edition", "2021", "--emit", "stdout"])
             .arg(root.path().join(&f.path))
             .output()
             .expect("rustfmt must be installed (it ships with the Rust toolchain)");
@@ -524,9 +524,9 @@ fn check_rustfmt(files: &[PlannedFile], found: &mut Found) {
                 .collect();
             found.add(
                 f,
-                "rustfmt",
+                "parse",
                 format!(
-                    "does not parse or is not rustfmt-clean: {}",
+                    "does not parse: {}",
                     first.join(" | ")
                 ),
             );

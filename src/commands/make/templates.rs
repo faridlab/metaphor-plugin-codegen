@@ -29,6 +29,8 @@ pub const SERVICE: Template = template!("service/{{SERVICE_NAME_SNAKE}}.rs");
 pub const EVENT: Template = template!("event/{{EVENT_NAME_SNAKE}}.rs");
 pub const SPECIFICATION: Template = template!("specification/{{SPEC_NAME_SNAKE}}.rs");
 pub const VALUE_OBJECT: Template = template!("value_object/{{VALUE_OBJECT_NAME_SNAKE}}.rs");
+pub const VALUE_OBJECT_TESTS: Template =
+    template!("value_object/{{VALUE_OBJECT_NAME_SNAKE}}_tests.rs");
 pub const REPOSITORY_TRAIT: Template = template!("repository/{{ENTITY_NAME_SNAKE}}_repository.rs");
 pub const REPOSITORY_POSTGRES: Template =
     template!("repository/postgres_{{ENTITY_NAME_SNAKE}}_repository.rs");
@@ -51,6 +53,7 @@ pub fn all() -> &'static [Template] {
         EVENT,
         SPECIFICATION,
         VALUE_OBJECT,
+        VALUE_OBJECT_TESTS,
         REPOSITORY_TRAIT,
         REPOSITORY_POSTGRES,
         HANDLER,

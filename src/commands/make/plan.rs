@@ -53,6 +53,11 @@ fn module_file(
     }
 }
 
+/// A unit-test file beside its source file; the source declares it, so it is not registered.
+fn tests_file(template: &Template, dir: &Path, stem: &str, values: &[(&str, &str)]) -> PlannedFile {
+    file(template, dir, &format!("{stem}_tests.rs"), values)
+}
+
 /// The files `action` creates in the crate described by `layout`; `now` stamps a migration's name.
 /// Commands that only print guidance (`module`, `entity`, `test`) create nothing.
 ///
@@ -150,15 +155,15 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         } => plan_migration(name, create.as_deref(), table.as_deref(), layout, now),
         MakeAction::ValueObject { name, .. } => {
             let n = Names::parse(name)?;
-            Ok(vec![module_file(
-                &templates::VALUE_OBJECT,
-                &layout.value_objects(),
-                &n.snake,
-                &[
-                    ("VALUE_OBJECT_NAME", &n.pascal),
-                    ("VALUE_OBJECT_NAME_SNAKE", &n.snake),
-                ],
-            )])
+            let dir = layout.value_objects();
+            let values = [
+                ("VALUE_OBJECT_NAME", n.pascal.as_str()),
+                ("VALUE_OBJECT_NAME_SNAKE", n.snake.as_str()),
+            ];
+            Ok(vec![
+                module_file(&templates::VALUE_OBJECT, &dir, &n.snake, &values),
+                tests_file(&templates::VALUE_OBJECT_TESTS, &dir, &n.snake, &values),
+            ])
         }
         MakeAction::Specification { name, .. } => {
             let n = Names::parse(name)?;
