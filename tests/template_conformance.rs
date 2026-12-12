@@ -54,6 +54,10 @@ fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
             module: None,
             crud: true,
         },
+        MakeAction::Aggregate {
+            name: n(),
+            module: None,
+        },
         MakeAction::Service {
             name: format!("{name}Checker"),
             module: None,
@@ -522,14 +526,7 @@ fn check_rustfmt(files: &[PlannedFile], found: &mut Found) {
                 .filter(|l| !l.trim().is_empty())
                 .take(6)
                 .collect();
-            found.add(
-                f,
-                "parse",
-                format!(
-                    "does not parse: {}",
-                    first.join(" | ")
-                ),
-            );
+            found.add(f, "parse", format!("does not parse: {}", first.join(" | ")));
         }
     }
 }

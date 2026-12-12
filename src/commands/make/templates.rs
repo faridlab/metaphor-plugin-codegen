@@ -27,6 +27,8 @@ pub const COMMAND: Template = template!("command/{{COMMAND_NAME_SNAKE}}.rs");
 pub const COMMAND_TESTS: Template = template!("command/{{COMMAND_NAME_SNAKE}}_tests.rs");
 pub const QUERY: Template = template!("query/{{QUERY_NAME_SNAKE}}.rs");
 pub const QUERY_TESTS: Template = template!("query/{{QUERY_NAME_SNAKE}}_tests.rs");
+pub const AGGREGATE: Template = template!("aggregate/{{AGGREGATE_NAME_SNAKE}}.rs");
+pub const AGGREGATE_TESTS: Template = template!("aggregate/{{AGGREGATE_NAME_SNAKE}}_tests.rs");
 pub const SERVICE: Template = template!("service/{{SERVICE_NAME_SNAKE}}.rs");
 pub const SERVICE_TESTS: Template = template!("service/{{SERVICE_NAME_SNAKE}}_tests.rs");
 pub const EVENT: Template = template!("event/{{EVENT_NAME_SNAKE}}.rs");
@@ -56,6 +58,8 @@ pub fn all() -> &'static [Template] {
         COMMAND_TESTS,
         QUERY,
         QUERY_TESTS,
+        AGGREGATE,
+        AGGREGATE_TESTS,
         SERVICE,
         SERVICE_TESTS,
         EVENT,

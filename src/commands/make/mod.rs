@@ -8,7 +8,8 @@
 //! - `make command`, `make query` create a CQRS command or query
 //! - `make repository` creates a repository trait and its Postgres implementation
 //! - `make handler` creates an HTTP handler
-//! - `make service`, `make event`, `make value-object`, `make spec` create domain building blocks
+//! - `make aggregate`, `make service`, `make event`, `make value-object`, `make spec` create
+//!   domain building blocks
 //! - `make migration` creates a migration with its up and down files
 //! - `make test` points to the test generator in the dev plugin
 
@@ -123,6 +124,17 @@ pub enum MakeAction {
         crud: bool,
     },
 
+    /// Create an aggregate root that is handed the time instead of reading the clock
+    #[command(name = "aggregate")]
+    Aggregate {
+        /// Aggregate name (e.g., "Order", "Subscription")
+        name: String,
+
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+    },
+
     /// Create a domain service
     #[command(name = "service")]
     Service {
@@ -216,6 +228,7 @@ impl MakeAction {
             | MakeAction::Query { module, .. }
             | MakeAction::Repository { module, .. }
             | MakeAction::Handler { module, .. }
+            | MakeAction::Aggregate { module, .. }
             | MakeAction::Service { module, .. }
             | MakeAction::Event { module, .. }
             | MakeAction::Test { module, .. }

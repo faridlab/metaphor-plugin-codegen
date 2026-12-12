@@ -118,6 +118,19 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
                 ],
             )])
         }
+        MakeAction::Aggregate { name, .. } => {
+            let n = Names::parse(name)?;
+            let dir = layout.aggregates();
+            let values = [
+                ("AGGREGATE_NAME", n.pascal.as_str()),
+                ("AGGREGATE_NAME_SNAKE", n.snake.as_str()),
+                ("AGGREGATE_NAME_WORDS", n.words.as_str()),
+            ];
+            Ok(vec![
+                module_file(&templates::AGGREGATE, &dir, &n.snake, &values),
+                tests_file(&templates::AGGREGATE_TESTS, &dir, &n.snake, &values),
+            ])
+        }
         MakeAction::Service { name, .. } => {
             let n = Names::parse(name)?;
             let dir = layout.services();
@@ -133,9 +146,10 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         }
         MakeAction::Event { name, entity, .. } => {
             let n = Names::parse(name)?;
-            let entity_snake = entity
-                .as_deref()
-                .map_or_else(|| Ok("entity".to_string()), |e| Names::parse(e).map(|e| e.snake))?;
+            let entity_snake = entity.as_deref().map_or_else(
+                || Ok("entity".to_string()),
+                |e| Names::parse(e).map(|e| e.snake),
+            )?;
             let dir = layout.events();
             let values = [
                 ("EVENT_NAME", n.pascal.as_str()),
@@ -168,7 +182,10 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         MakeAction::Specification { name, .. } => {
             let n = Names::parse(name)?;
             let dir = layout.specifications();
-            let values = [("SPEC_NAME", n.pascal.as_str()), ("SPEC_NAME_SNAKE", n.snake.as_str())];
+            let values = [
+                ("SPEC_NAME", n.pascal.as_str()),
+                ("SPEC_NAME_SNAKE", n.snake.as_str()),
+            ];
             Ok(vec![
                 module_file(&templates::SPECIFICATION, &dir, &n.snake, &values),
                 tests_file(&templates::SPECIFICATION_TESTS, &dir, &n.snake, &values),
