@@ -120,33 +120,32 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         }
         MakeAction::Service { name, .. } => {
             let n = Names::parse(name)?;
-            Ok(vec![module_file(
-                &templates::SERVICE,
-                &layout.services(),
-                &n.snake,
-                &[
-                    ("SERVICE_NAME", &n.pascal),
-                    ("SERVICE_NAME_SNAKE", &n.snake),
-                    ("SERVICE_DESCRIPTION", &n.words),
-                ],
-            )])
+            let dir = layout.services();
+            let values = [
+                ("SERVICE_NAME", n.pascal.as_str()),
+                ("SERVICE_NAME_SNAKE", n.snake.as_str()),
+                ("SERVICE_DESCRIPTION", n.words.as_str()),
+            ];
+            Ok(vec![
+                module_file(&templates::SERVICE, &dir, &n.snake, &values),
+                tests_file(&templates::SERVICE_TESTS, &dir, &n.snake, &values),
+            ])
         }
         MakeAction::Event { name, entity, .. } => {
             let n = Names::parse(name)?;
-            let entity_snake = entity.as_deref().map_or_else(
-                || Ok("entity".to_string()),
-                |e| Names::parse(e).map(|e| e.snake),
-            )?;
-            Ok(vec![module_file(
-                &templates::EVENT,
-                &layout.events(),
-                &n.snake,
-                &[
-                    ("EVENT_NAME", &n.pascal),
-                    ("EVENT_NAME_SNAKE", &n.snake),
-                    ("ENTITY_NAME_SNAKE", &entity_snake),
-                ],
-            )])
+            let entity_snake = entity
+                .as_deref()
+                .map_or_else(|| Ok("entity".to_string()), |e| Names::parse(e).map(|e| e.snake))?;
+            let dir = layout.events();
+            let values = [
+                ("EVENT_NAME", n.pascal.as_str()),
+                ("EVENT_NAME_SNAKE", n.snake.as_str()),
+                ("ENTITY_NAME_SNAKE", entity_snake.as_str()),
+            ];
+            Ok(vec![
+                module_file(&templates::EVENT, &dir, &n.snake, &values),
+                tests_file(&templates::EVENT_TESTS, &dir, &n.snake, &values),
+            ])
         }
         MakeAction::Migration {
             name,
@@ -168,12 +167,12 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         }
         MakeAction::Specification { name, .. } => {
             let n = Names::parse(name)?;
-            Ok(vec![module_file(
-                &templates::SPECIFICATION,
-                &layout.specifications(),
-                &n.snake,
-                &[("SPEC_NAME", &n.pascal), ("SPEC_NAME_SNAKE", &n.snake)],
-            )])
+            let dir = layout.specifications();
+            let values = [("SPEC_NAME", n.pascal.as_str()), ("SPEC_NAME_SNAKE", n.snake.as_str())];
+            Ok(vec![
+                module_file(&templates::SPECIFICATION, &dir, &n.snake, &values),
+                tests_file(&templates::SPECIFICATION_TESTS, &dir, &n.snake, &values),
+            ])
         }
     }
 }
