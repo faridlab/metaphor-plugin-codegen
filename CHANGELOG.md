@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
+### Changed
+
+- Generated routes are guarded and fail closed. `make handler` (plain and `--crud`) and `make flow`
+  wrap every `.route(` in `backbone_core::http::guarded(route, "<resource>:<action>")`: a request
+  with no session is refused 401 and one without the permission 403, before the handler runs, so a
+  route is unreachable until its permission is granted. The permissions follow the house convention
+  `<entity>:<action>` (`read` for a GET, `create`, `update`, `delete`, or the flow's verb), and
+  `make` prints which to grant. `metaphor schema doctor` recognises the guard, so a fresh flow needs
+  no hand-written marker; `make` never emits `// unguarded:`, which stays a deliberate hand act. The
+  handler tests prove each route answers 401 without a session. The handlers now need
+  `backbone-core`, and their tests need `tower` with its `util` feature.
+- The permissions a handler or flow guards with are declared for you under `authorization:
+  permissions:` in `schema/models/index.model.yaml` (a line-based edit; an existing resource gains
+  only the missing actions), because `schema doctor` reports a guard that names a permission the
+  vocabulary does not hold. Without that index, `make` says to declare them.
+
 ### Added
 
 - `make flow <name> --entity <Entity> [--verb <verb>]`: a hand-written flow in four layers, cut
@@ -250,6 +268,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Modules are discovered via the `metaphor.yaml` workspace manifest.
 
 [Unreleased]: #unreleased
+[0.4.0]: #040
+[0.3.1]: #031
 [0.3.0]: #030
 [0.2.0]: #020
 [0.1.9]: #019

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::layout::Layout;
 use super::names::Names;
 use super::templates::{self, render, Template};
-use super::{extension, hook_rule, shapes, MakeAction};
+use super::{extension, hook_rule, permissions, shapes, MakeAction};
 
 /// One file a `make` command creates.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -191,12 +191,19 @@ fn plan_handler(name: &str, crud: bool, layout: &Layout) -> Result<Vec<PlannedFi
         ("HANDLER_NAME_WORDS", n.words.as_str()),
         ("COLLECTION", n.plural.as_str()),
     ];
-    Ok(with_tests(
+    let mut files = with_tests(
         templates,
         &layout.handlers(),
         &format!("{}_handler", n.snake),
         &values,
-    ))
+    );
+    let actions: &[&str] = if crud {
+        &["read", "create", "update", "delete"]
+    } else {
+        &["read"]
+    };
+    files.extend(permissions::declare_permissions(layout, &n.snake, actions));
+    Ok(files)
 }
 
 fn plan_aggregate(name: &str, layout: &Layout) -> Result<Vec<PlannedFile>> {
@@ -471,12 +478,26 @@ pub fn follow_up(action: &MakeAction, layout: &Layout) -> Vec<String> {
             "run `metaphor schema generate` so {path} declares its extension: the generator adds \
              that line only once the extension file exists, and a generated file is never edited by hand"
         )],
-        MakeAction::Flow { name, verb, .. } => {
+        MakeAction::Flow {
+            name, entity, verb, ..
+        } => {
             let mut steps = flow_follow_up(name, verb, layout);
-            steps.push(ROUTE_AUTH_STEP.to_string());
+            if let (Ok(e), Ok(v)) = (Names::parse(entity), Names::parse(verb)) {
+                steps.push(grant_step(layout, &e.snake, &["read", v.snake.as_str()]));
+            }
             steps
         }
-        MakeAction::Handler { .. } => vec![ROUTE_AUTH_STEP.to_string()],
+        MakeAction::Handler { name, crud, .. } => Names::parse(name).map_or_else(
+            |_| Vec::new(),
+            |n| {
+                let actions: &[&str] = if *crud {
+                    &["read", "create", "update", "delete"]
+                } else {
+                    &["read"]
+                };
+                vec![grant_step(layout, &n.snake, actions)]
+            },
+        ),
         MakeAction::Consumer { name, event, .. } => {
             let (Ok(n), Ok(e)) = (Names::parse(name), Names::parse(event)) else {
                 return Vec::new();
@@ -554,6 +575,26 @@ fn flow_follow_up(name: &str, verb: &str, layout: &Layout) -> Vec<String> {
     ]
 }
 
-/// A route is a decision about who may call it, which no template can make. The schema tool's
-/// `doctor` reports each route until the decision is written down.
-const ROUTE_AUTH_STEP: &str = "decide who may call each route: `metaphor schema doctor` reports a route until it is wrapped in `guarded(route, \"<entity>:<verb>\")` (backbone_core::http::guarded), or carries `// unguarded: <why>` on or above its `.route(` line";
+/// Every generated route is wrapped in `guarded(route, "<resource>:<action>")`, so it is closed
+/// (401 without a session, 403 without the permission) until the permission is granted. Opening
+/// a route stays a deliberate hand act, `// unguarded: <why>`, which `make` never writes.
+fn grant_step(layout: &Layout, resource: &str, actions: &[&str]) -> String {
+    let permissions: Vec<String> = actions.iter().map(|a| format!("{resource}:{a}")).collect();
+    let declared = if layout
+        .root()
+        .join("schema/models/index.model.yaml")
+        .is_file()
+    {
+        "declared under authorization: permissions: in schema/models/index.model.yaml"
+    } else {
+        "declare them under authorization: permissions: in the module's model index"
+    };
+    format!(
+        "every route is closed until its permission is granted: the permissions are {declared}; grant {} to the roles that may call them (the identity module's grants; nothing is allowed by default)",
+        permissions
+            .iter()
+            .map(|p| format!("`{p}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}

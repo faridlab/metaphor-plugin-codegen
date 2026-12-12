@@ -238,12 +238,17 @@ Both variants answer refusals in one error shape, `{ "error": { "code", "message
 the caller's scope, `409` when the state of things refuses, `503` when the database cannot answer,
 and `500` for anything else, with the detail logged and never shown. The handler defines its port
 (`PaymentPort`) and error (`PaymentError`) beside it, to be moved to the application layer once the
-service that implements the port exists. Routes use axum 0.7 path syntax (`/:id`). Every route
-needs an authentication decision, and `make` writes none for you: `metaphor schema doctor` reports
-each route until it is wrapped in `guarded(route, "<entity>:<verb>")` (`backbone_core::http::guarded`)
-or carries `// unguarded: <why>` on or above its `.route(` line, and `make` prints that step.
+service that implements the port exists. Routes use axum 0.7 path syntax (`/:id`). Every route is
+guarded and fails closed: each `.route(` wraps its handler in
+`backbone_core::http::guarded(route, "<handler>:<action>")` (`read` for a GET, `create`, `update`,
+`delete`), so a request with no session is refused 401 and one without the permission 403, and
+nothing is reachable until the permission is granted to a role. `make` prints which permissions to
+grant, and declares them under `authorization: permissions:` in `schema/models/index.model.yaml` when
+the crate has one (`schema doctor` reports a guard that names a permission the vocabulary lacks).
+Opening a route is a deliberate hand act, `// unguarded: <why>`, which `make` never writes.
 
-Needs `axum` 0.7, `async-trait`, `serde`, `serde_json`, `tracing` and `uuid`.
+Needs `axum` 0.7, `backbone-core`, `async-trait`, `serde`, `serde_json`, `tracing` and `uuid`; the
+tests need `tower` with its `util` feature.
 
 ---
 
@@ -280,7 +285,9 @@ src/presentation/http/
   cart_handler.rs            # GET and PUT /carts/:id; the refusal-to-status mapping
 ```
 
-Every file with logic has its `<name>_tests.rs` beside it (the adapter needs a database, so it has
+Both routes are guarded with `<entity>:read` and `<entity>:<verb>` (for the example, `cart:read` and
+`cart:set_line`); `make` prints them as the permissions to grant, and the handler tests prove each
+route answers 401 without a session. Every file with logic has its `<name>_tests.rs` beside it (the adapter needs a database, so it has
 none). The service tests run on a fake repository; the handler tests call the handlers with a
 service over a fake. The error mapping is the house one: `400` for a refusal that is bad input (with
 the field), `404 not_found` outside the caller's scope, `409` for a refusal by state, `503` when the
@@ -288,8 +295,7 @@ adapter marked the failure as an outage (`CartStoreUnavailable`, so the applicat
 database type), and `500` with the detail logged only.
 
 `make` does not edit a router: where the routes are mounted differs per repository, so it prints
-the line to add (and the reminder that `metaphor schema doctor` wants each route guarded or marked
-`// unguarded: <why>`), for example:
+the line to add for example:
 
 ```text
 .merge(crate::presentation::http::cart_handler::routes(std::sync::Arc::new(

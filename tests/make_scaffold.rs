@@ -943,3 +943,60 @@ fn a_generated_folder_with_no_extension_hook_gives_way_to_the_hand_written_plura
         .all(|f| f.path.starts_with("src/domain/event/")));
     Ok(())
 }
+
+#[test]
+fn a_flow_and_a_handler_say_which_permissions_to_grant() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    let layout = Layout::new(dir.path());
+    let flow_steps = metaphor_codegen::commands::make::follow_up(
+        &flow("delivery_note", "DeliveryNote", "confirm"),
+        &layout,
+    );
+    let last = flow_steps.last().cloned().unwrap_or_default();
+    assert!(
+        last.contains("`delivery_note:read`, `delivery_note:confirm`"),
+        "{last}"
+    );
+    let crud = MakeAction::Handler {
+        name: "payment".to_string(),
+        module: None,
+        crud: true,
+    };
+    let steps = metaphor_codegen::commands::make::follow_up(&crud, &layout);
+    assert!(
+        steps[0].contains("`payment:read`, `payment:create`, `payment:update`, `payment:delete`")
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_flow_declares_its_permissions_in_the_model_index_so_doctor_knows_them() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    write_generated(
+        dir.path(),
+        "schema/models/index.model.yaml",
+        "module: m\nversion: 2\n\nimports:\n  - a.model.yaml\n",
+    )?;
+    metaphor_codegen::commands::make::run(
+        dir.path(),
+        &flow("delivery_note", "DeliveryNote", "confirm"),
+    )
+    .await?;
+    let index = fs::read_to_string(dir.path().join("schema/models/index.model.yaml"))?;
+    assert_eq!(
+        index,
+        "module: m\nversion: 2\n\nimports:\n  - a.model.yaml\n\nauthorization:\n  permissions:\n    delivery_note: [read, confirm]\n"
+    );
+    let handler = fs::read_to_string(
+        dir.path()
+            .join("src/presentation/http/delivery_note_handler.rs"),
+    )?;
+    assert!(handler.contains("guarded(get(read), \"delivery_note:read\")"));
+    assert!(handler.contains("guarded(put(apply), \"delivery_note:confirm\")"));
+    assert!(!handler
+        .lines()
+        .any(|l| !l.trim_start().starts_with("//!") && l.contains("// unguarded")));
+    Ok(())
+}

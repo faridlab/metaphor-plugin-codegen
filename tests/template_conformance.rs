@@ -210,6 +210,12 @@ fn write_fixture(root: &Path) {
         fs::create_dir_all(target.parent().expect("a parent")).expect("create dirs");
         fs::write(target, banner).expect("write a generated file");
     }
+    fs::create_dir_all(root.join("schema/models")).expect("create the models folder");
+    fs::write(
+        root.join("schema/models/index.model.yaml"),
+        "module: sample\nversion: 2\n\nauthorization:\n  permissions:\n    employee: [read_confidential]\n\nimports:\n  - a.model.yaml\n",
+    )
+    .expect("write the model index");
     fs::create_dir_all(root.join("schema/hooks")).expect("create the hooks folder");
     fs::write(root.join("schema/hooks/existing.hook.yaml"), HOOK_FIXTURE)
         .expect("write a hook file");
@@ -469,9 +475,56 @@ fn check_migration_pair(up: &PlannedFile, down: &PlannedFile, found: &mut Found)
     }
 }
 
+/// The permissions a command's guarded routes name must be declared in the schema's vocabulary,
+/// or `schema doctor` reports the route.
+fn check_permissions_declared(files: &[PlannedFile], found: &mut Found) {
+    let literal = re(r#""([a-z0-9_]+):([a-z0-9_]+)""#);
+    let index = files
+        .iter()
+        .find(|f| f.path.to_string_lossy().ends_with("index.model.yaml"));
+    for f in files
+        .iter()
+        .filter(|f| in_layer(f, &["src/presentation/"]) && !is_test_file(f))
+    {
+        for cap in re(r#"guarded\(\s*[a-z]+\([a-z]+\),\s*"[^"]+""#).find_iter(&f.content) {
+            let Some(perm) = literal.captures(cap.as_str()) else {
+                continue;
+            };
+            let declared = index.is_some_and(|i| {
+                i.content.lines().any(|l| {
+                    l.trim_start().starts_with(&format!("{}: [", &perm[1]))
+                        && l.split(['[', ']', ',']).any(|a| a.trim() == &perm[2])
+                })
+            });
+            if !declared {
+                found.add(
+                    f,
+                    "guard",
+                    format!(
+                        "guards with `{}:{}`, which no authorization.permissions entry declares",
+                        &perm[1], &perm[2]
+                    ),
+                );
+            }
+        }
+    }
+}
+
 /// A hook rule: every key the house ledger reads is there, and a new file has its header keys.
 fn check_yaml(f: &PlannedFile, found: &mut Found) {
     let text = &f.content;
+    if f.path.to_string_lossy().ends_with("index.model.yaml") {
+        for key in ["authorization:", "  permissions:"] {
+            if !text.lines().any(|l| l.starts_with(key)) {
+                found.add(
+                    f,
+                    "yaml",
+                    format!("the model index has no `{}`", key.trim()),
+                );
+            }
+        }
+        return;
+    }
     if f.path.to_string_lossy().ends_with("index.hook.yaml") {
         if !text.contains("imports:") {
             found.add(f, "yaml", "the hook index lost its imports list");
@@ -540,6 +593,7 @@ fn check_rust(f: &PlannedFile, all: &[PlannedFile], found: &mut Found) {
     }
 
     // Typed errors, never anyhow (NS03); a pure core does no I/O, clock or env (NS06).
+    check_no_unguarded_marker(f, found);
     // `lib.ext.rs` answers the generated build with `anyhow::Result`, as ADR-0031 fixes it.
     if code.contains("anyhow") && !f.path.ends_with("lib.ext.rs") {
         found.add(f, "NS03", "uses anyhow; a typed error is required");
@@ -761,6 +815,68 @@ fn check_handler(f: &PlannedFile, found: &mut Found) {
     if !f.content.contains("\"code\"") {
         found.add(f, "handler", "the error body has no stable `code`");
     }
+    check_routes_guarded(f, found);
+}
+
+/// Every `.route(` call wraps its handler in `guarded(route, "<resource>:<action>")`, with a
+/// permission named `<resource>:<action>`, so a generated route is closed until it is granted.
+fn check_routes_guarded(f: &PlannedFile, found: &mut Found) {
+    let code = blank(&f.content, false);
+    let literal = re(r#""[a-z0-9_]+:[a-z0-9_]+""#);
+    let mut routes = 0;
+    for m in code.match_indices(".route(") {
+        routes += 1;
+        let open = m.0 + m.1.len() - 1;
+        let mut depth = 0_usize;
+        let mut end = code.len();
+        for (i, c) in code[open..].char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = open + i + 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let call = &code[open..end];
+        if !call.contains("guarded(") || !literal.is_match(call) {
+            found.add(
+                f,
+                "guard",
+                format!(
+                    "a route is not wrapped in guarded(route, \"<resource>:<action>\"): {}",
+                    call.split_whitespace().collect::<Vec<_>>().join(" ")
+                ),
+            );
+        }
+    }
+    if routes == 0 {
+        found.add(
+            f,
+            "guard",
+            "a presentation file with no `.route(` call to check",
+        );
+    }
+}
+
+/// A generated file never opens a route: `// unguarded: <why>` is a deliberate hand act. Doc
+/// comments may mention it.
+fn check_no_unguarded_marker(f: &PlannedFile, found: &mut Found) {
+    let marker = re(r"//\s*unguarded");
+    for line in f.content.lines() {
+        let doc = line.trim_start().starts_with("//!") || line.trim_start().starts_with("///");
+        if !doc && marker.is_match(line) {
+            found.add(
+                f,
+                "guard",
+                format!("emits an unguarded marker: {}", line.trim()),
+            );
+        }
+    }
 }
 
 fn check_rustfmt(files: &[PlannedFile], found: &mut Found) {
@@ -856,6 +972,7 @@ fn rendered_templates_follow_the_house_rules() {
                 check_yaml(f, &mut found);
             }
         }
+        check_permissions_declared(files, &mut found);
         check_rustfmt(files, &mut found);
     }
     found.0.sort();

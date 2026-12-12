@@ -26,6 +26,7 @@ publish = false
 [dependencies]
 async-trait = "0.1"
 axum = "0.7"
+backbone-core = "3"
 backbone-orm = "3"
 backbone-outbox = "3"
 chrono = { version = "0.4", features = ["serde"] }
@@ -37,6 +38,7 @@ uuid = { version = "1", features = ["serde"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }
+tower = { version = "0.5", features = ["util"] }
 "#;
 
 /// The module tree above the folders `make` fills.

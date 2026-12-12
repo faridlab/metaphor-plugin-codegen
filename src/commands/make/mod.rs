@@ -17,6 +17,7 @@ mod extension;
 mod hook_rule;
 mod layout;
 mod names;
+mod permissions;
 mod plan;
 mod shapes;
 mod templates;
