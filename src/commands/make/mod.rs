@@ -17,6 +17,7 @@ mod extension;
 mod hook_rule;
 mod layout;
 mod names;
+mod patterns;
 mod permissions;
 mod plan;
 mod shapes;
@@ -32,6 +33,7 @@ use std::path::Path;
 
 pub use layout::{resolve_crate, Layout};
 pub use names::Names;
+pub use patterns::{all as all_patterns, render_pages, run as run_patterns, Example, Pattern};
 pub use plan::{follow_up, plan, PlannedFile};
 pub use templates::{all as all_templates, render, Template};
 pub use user_owned::{declare, Declared};
@@ -222,6 +224,18 @@ pub enum MakeAction {
         event: String,
     },
 
+    /// Render one Markdown page per make command (the pattern library), or check the pages
+    #[command(name = "patterns")]
+    Patterns {
+        /// The folder the pages are written to (or compared with, under `--check`)
+        #[arg(long)]
+        out: std::path::PathBuf,
+
+        /// Render in memory and fail, naming each page that differs from the files in `--out`
+        #[arg(long)]
+        check: bool,
+    },
+
     /// Create an aggregate root that is handed the time instead of reading the clock
     #[command(name = "aggregate")]
     Aggregate {
@@ -325,7 +339,7 @@ impl MakeAction {
     /// The `--module` the command was given, if it has one.
     fn module(&self) -> Option<&str> {
         match self {
-            MakeAction::Module { .. } => None,
+            MakeAction::Module { .. } | MakeAction::Patterns { .. } => None,
             MakeAction::Entity { module, .. }
             | MakeAction::Command { module, .. }
             | MakeAction::Query { module, .. }
@@ -366,6 +380,7 @@ pub async fn handle_command(action: &MakeAction) -> Result<()> {
 pub async fn run(cwd: &Path, action: &MakeAction) -> Result<()> {
     match action {
         MakeAction::Module { name, description } => make_module(name, description.as_deref()).await,
+        MakeAction::Patterns { out, check } => patterns::run(out, *check),
         MakeAction::Entity { name, module, .. } => {
             print_entity_guidance(name, module.as_deref());
             Ok(())

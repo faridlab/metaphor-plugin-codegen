@@ -88,9 +88,10 @@ pub(super) fn with_tests(
 /// Fails when a name is not usable, or the database is not supported.
 pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<Vec<PlannedFile>> {
     match action {
-        MakeAction::Module { .. } | MakeAction::Entity { .. } | MakeAction::Test { .. } => {
-            Ok(Vec::new())
-        }
+        MakeAction::Module { .. }
+        | MakeAction::Entity { .. }
+        | MakeAction::Test { .. }
+        | MakeAction::Patterns { .. } => Ok(Vec::new()),
         MakeAction::Command { name, entity, .. } => plan_command(name, entity, layout),
         MakeAction::Query { name, entity, .. } => plan_query(name, entity, layout),
         MakeAction::Repository { name, database, .. } => plan_repository(name, database, layout),

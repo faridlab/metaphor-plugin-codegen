@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `make patterns --out <dir> [--check]`: one Markdown page per make command, rendered from the command's
+  own templates (the intro, the command line, every file it writes with sample names, and the steps
+  `make` prints), and a `README.md` index. `--check` renders in memory and fails, naming each page
+  that is missing, differs or has no pattern behind it, so a page cannot drift from its template.
+  Output is deterministic.
+- Each command's templates have a `PATTERN.md` intro: when to use it and when not, the house rules it
+  embodies (cited by code with a link to the handbook), and the wrong version it prevents. A test
+  fails when a command has no intro, or an intro lacks a part or names a product.
+
 ## [0.4.0] - 2026-12-12
 
 ### Changed

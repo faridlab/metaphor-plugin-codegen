@@ -919,6 +919,10 @@ fn templates_on_disk() -> BTreeSet<String> {
             if path.is_dir() {
                 walk(&path, base, out);
             } else if let Ok(rel) = path.strip_prefix(base) {
+                // The pattern intros are documentation, not templates; make_patterns.rs checks them.
+                if path.file_name().is_some_and(|n| n == "PATTERN.md") {
+                    continue;
+                }
                 out.insert(rel.to_string_lossy().into_owned());
             }
         }
