@@ -162,7 +162,7 @@ pub enum MakeAction {
     /// Append a write-path rule to `schema/hooks/<file-stem>.hook.yaml`
     #[command(name = "hook-rule")]
     HookRule {
-        /// The hook file's stem (e.g., `cart` for `schema/hooks/cart.hook.yaml`)
+        /// The hook file's stem (e.g., `cart` for the file `schema/hooks/cart.hook.yaml`)
         file_stem: String,
 
         /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
@@ -173,7 +173,7 @@ pub enum MakeAction {
         #[arg(long)]
         id: String,
 
-        /// The rule's name: a snake_case sentence (e.g., `a_cart_line_needs_a_price`)
+        /// The rule's name: a sentence in snake case (e.g., `a_cart_line_needs_a_price`)
         #[arg(long)]
         name: String,
 
@@ -181,7 +181,7 @@ pub enum MakeAction {
         #[arg(long)]
         error_code: String,
 
-        /// The entity the rule governs; defaults to the file stem in PascalCase
+        /// The entity the rule governs; defaults to the file stem in Pascal case
         #[arg(long)]
         entity: Option<String>,
 

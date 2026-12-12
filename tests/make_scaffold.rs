@@ -767,3 +767,152 @@ fn a_migration_points_to_the_manifest_script_and_the_role_script_without_running
     );
     Ok(())
 }
+
+// ---------------------------------------------------------------------------------------------
+// make flow, make consumer
+// ---------------------------------------------------------------------------------------------
+
+fn flow(name: &str, entity: &str, verb: &str) -> MakeAction {
+    MakeAction::Flow {
+        name: name.to_string(),
+        module: None,
+        entity: entity.to_string(),
+        verb: verb.to_string(),
+    }
+}
+
+fn paths(files: &[metaphor_codegen::commands::make::PlannedFile]) -> Vec<String> {
+    let mut all: Vec<String> = files.iter().map(|f| f.path.display().to_string()).collect();
+    all.sort();
+    all
+}
+
+#[test]
+fn a_flow_writes_every_layer_with_the_documented_folders() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    let files = plan(
+        &flow("cart", "Cart", "set_line"),
+        &Layout::new(dir.path()),
+        now(),
+    )?;
+    assert_eq!(
+        paths(&files),
+        [
+            "src/application/services/cart_service.rs",
+            "src/application/services/cart_service_tests.rs",
+            "src/domain/entities/cart.rs",
+            "src/domain/entities/cart_refusal.rs",
+            "src/domain/entities/cart_refusal_tests.rs",
+            "src/domain/entities/cart_tests.rs",
+            "src/domain/repositories/cart_repository.rs",
+            "src/domain/repositories/cart_repository_tests.rs",
+            "src/domain/repositories/repository_error.rs",
+            "src/domain/repositories/repository_error_tests.rs",
+            "src/infrastructure/persistence/cart_repository.rs",
+            "src/infrastructure/persistence/repository_error_edge.rs",
+            "src/presentation/http/cart_handler.rs",
+            "src/presentation/http/cart_handler_tests.rs",
+        ]
+    );
+    let service = files
+        .iter()
+        .find(|f| f.path.ends_with("cart_service.rs"))
+        .map(|f| f.content.clone())
+        .unwrap_or_default();
+    assert!(
+        service.contains("pub async fn set_line("),
+        "the verb names the method"
+    );
+    assert!(service.contains("Arc<dyn CartRepository>"));
+    Ok(())
+}
+
+#[test]
+fn a_flow_refuses_a_verb_that_clashes_with_its_own_methods() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let layout = Layout::new(dir.path());
+    for verb in ["find", "get", "new"] {
+        assert!(
+            plan(&flow("cart", "Cart", verb), &layout, now()).is_err(),
+            "{verb}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_flow_prints_the_route_line_instead_of_editing_a_router() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    let steps = metaphor_codegen::commands::make::follow_up(
+        &flow("cart", "Cart", "set_line"),
+        &Layout::new(dir.path()),
+    );
+    let mount = steps.first().cloned().unwrap_or_default();
+    assert!(
+        mount.contains("crate::presentation::http::cart_handler::routes("),
+        "{mount}"
+    );
+    assert!(mount.contains("crate::application::services::cart_service::CartService::new("));
+    assert!(mount
+        .contains("crate::infrastructure::persistence::cart_repository::CartRepositoryImpl::new("));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_flow_in_a_generated_crate_declares_every_file_it_needs_declared() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    generated_shaped_crate(dir.path())?;
+    metaphor_codegen::commands::make::run(dir.path(), &flow("cart", "Cart", "set_line")).await?;
+    let ext = fs::read_to_string(dir.path().join("src/domain/mod.ext.rs"))?;
+    assert!(
+        ext.contains("pub mod repositories;"),
+        "the new repositories folder: {ext}"
+    );
+    let manifest = fs::read_to_string(dir.path().join("metaphor.codegen.yaml"))?;
+    assert!(manifest.contains("\"src/application/services/cart_service.rs\""));
+    assert!(manifest.contains("\"src/domain/repositories/repository_error.rs\""));
+    assert!(
+        !manifest.contains("cart_service_tests.rs"),
+        "the tests glob already covers them"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_consumer_writes_the_service_and_the_adapter_and_names_the_event_module() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    let action = MakeAction::Consumer {
+        name: "commission".to_string(),
+        module: None,
+        event: "OrderPlaced".to_string(),
+    };
+    let files = plan(&action, &Layout::new(dir.path()), now())?;
+    assert_eq!(
+        paths(&files),
+        [
+            "src/application/services/commission_consumer.rs",
+            "src/application/services/commission_consumer_tests.rs",
+            "src/infrastructure/persistence/commission_consumer_store.rs",
+        ]
+    );
+    let service = &files
+        .iter()
+        .find(|f| f.path.ends_with("commission_consumer.rs"))
+        .ok_or("the consumer")?
+        .content;
+    assert!(service.contains("use crate::domain::events::order_placed::OrderPlaced;"));
+    let adapter = &files
+        .iter()
+        .find(|f| f.path.ends_with("commission_consumer_store.rs"))
+        .ok_or("the adapter")?
+        .content;
+    assert!(adapter.contains("inbox::once(&mut *self.tx, INBOX_SCHEMA, CONSUMER, event_id)"));
+    assert!(
+        adapter.contains("self.tx.commit()"),
+        "the commit comes after the effect"
+    );
+    Ok(())
+}

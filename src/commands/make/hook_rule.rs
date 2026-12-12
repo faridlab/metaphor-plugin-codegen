@@ -45,17 +45,12 @@ fn validate(request: &Request<'_>) -> Result<()> {
     if !stem_ok {
         bail!("'{}' is not a usable hook file stem: use lowercase letters, digits, '-' and '_' (for example `cart`)", request.stem);
     }
+    let digits = request
+        .id
+        .trim_start_matches(|c: char| c.is_ascii_uppercase());
     let id_ok = request.id.starts_with(|c: char| c.is_ascii_uppercase())
-        && request
-            .id
-            .trim_start_matches(|c: char| c.is_ascii_uppercase())
-            .len()
-            > 0
-        && request
-            .id
-            .trim_start_matches(|c: char| c.is_ascii_uppercase())
-            .chars()
-            .all(|c| c.is_ascii_digit());
+        && !digits.is_empty()
+        && digits.chars().all(|c| c.is_ascii_digit());
     if !id_ok {
         bail!(
             "'{}' is not a rule id: capital letters then digits, such as R1647",
@@ -156,7 +151,11 @@ fn append_rule(text: &str, block: &str) -> Option<String> {
     let lines: Vec<&str> = text.lines().collect();
     let Some(key) = lines.iter().position(|l| l.starts_with("rules:")) else {
         let mut out = text.trim_end().to_string();
-        out.push_str(&format!("{eol}{eol}rules:{eol}{block}"));
+        out.push_str(eol);
+        out.push_str(eol);
+        out.push_str("rules:");
+        out.push_str(eol);
+        out.push_str(block);
         return Some(out);
     };
     let first = lines
@@ -185,7 +184,8 @@ fn append_rule(text: &str, block: &str) -> Option<String> {
     let inserted: Vec<String> = std::iter::once(String::new())
         .chain(block.trim_end().lines().map(str::to_string))
         .collect();
-    out.splice(last + 1..last + 1, inserted);
+    let at = last + 1;
+    out.splice(at..at, inserted);
     let mut joined = out.join(eol);
     if text.ends_with('\n') {
         joined.push_str(eol);

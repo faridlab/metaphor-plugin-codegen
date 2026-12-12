@@ -36,7 +36,7 @@ pub(super) fn plan_ext(root: &Path, path: &str, declarations: bool) -> Result<Ve
     else {
         bail!("'{path}' does not name a file");
     };
-    if !name.ends_with(".rs") {
+    if relative.extension().is_none_or(|e| e != "rs") {
         bail!("'{path}' is not a Rust file");
     }
     if name.ends_with(".ext.rs") {

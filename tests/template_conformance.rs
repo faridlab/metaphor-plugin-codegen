@@ -62,6 +62,15 @@ fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
             name: n(),
             module: None,
         },
+    ]
+    .into_iter()
+    .chain(shape_actions(name, entity))
+    .collect()
+}
+
+/// The shapes that read the disk or write more than one layer: `ext`, `hook-rule`, `flow` and the like.
+fn shape_actions(name: &str, entity: &str) -> Vec<MakeAction> {
+    vec![
         MakeAction::Ext {
             path: "src/application/service/order_service.rs".to_string(),
             module: None,
@@ -82,6 +91,17 @@ fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
             module: None,
             declarations: true,
         },
+    ]
+    .into_iter()
+    .chain(disk_actions(name, entity))
+    .collect()
+}
+
+/// The commands that read or edit files on disk: `hook-rule`, `migration --rls` and the like.
+fn disk_actions(name: &str, entity: &str) -> Vec<MakeAction> {
+    let n = || name.to_string();
+    let e = || entity.to_string();
+    vec![
         MakeAction::HookRule {
             file_stem: "widget".to_string(),
             module: None,
