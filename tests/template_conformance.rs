@@ -1,0 +1,612 @@
+//! The `make` templates must not teach a rule violation.
+//!
+//! Every command is planned with sample names (the same code path a user runs), the output is
+//! checked against the house Rust rules, and any template that is not embedded, or is never
+//! rendered, fails too. It is fast and needs only `rustfmt`, which ships with the toolchain.
+//! Compiling the output against the real crates is a separate, ignored test in
+//! `template_compile.rs`.
+
+use chrono::{TimeZone, Utc};
+use metaphor_codegen::commands::make::{all_templates, plan, Layout, MakeAction, PlannedFile};
+use regex::Regex;
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::LazyLock;
+
+fn re(pattern: &str) -> Regex {
+    Regex::new(pattern).unwrap_or_else(|e| panic!("bad pattern {pattern}: {e}"))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Every command, with sample names
+// ---------------------------------------------------------------------------------------------
+
+/// Every command that writes files, for one sample name pair. Two pairs run: a one-word and a
+/// two-word name, because a template can be right for `Widget` and wrong for `WidgetLine`.
+fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
+    let n = || name.to_string();
+    let e = || entity.to_string();
+    vec![
+        MakeAction::Command {
+            name: format!("Create{name}"),
+            module: None,
+            entity: e(),
+        },
+        MakeAction::Query {
+            name: format!("Get{name}"),
+            module: None,
+            entity: e(),
+        },
+        MakeAction::Repository {
+            name: n(),
+            module: None,
+            database: "postgres".to_string(),
+        },
+        MakeAction::Handler {
+            name: n(),
+            module: None,
+            crud: false,
+        },
+        MakeAction::Handler {
+            name: n(),
+            module: None,
+            crud: true,
+        },
+        MakeAction::Service {
+            name: format!("{name}Checker"),
+            module: None,
+        },
+        MakeAction::Event {
+            name: format!("{name}Created"),
+            module: None,
+            entity: Some(e()),
+        },
+        MakeAction::Event {
+            name: format!("{name}Archived"),
+            module: None,
+            entity: None,
+        },
+        MakeAction::Migration {
+            name: "change".to_string(),
+            module: None,
+            create: None,
+            table: None,
+        },
+        MakeAction::Migration {
+            name: "create_things".to_string(),
+            module: None,
+            create: Some(e()),
+            table: None,
+        },
+        MakeAction::Migration {
+            name: "alter_things".to_string(),
+            module: None,
+            create: None,
+            table: Some(e()),
+        },
+        MakeAction::ValueObject {
+            name: format!("{name}Code"),
+            module: None,
+        },
+        MakeAction::Specification {
+            name: format!("{name}IsActive"),
+            module: None,
+        },
+    ]
+}
+
+/// What each command writes, one set per command and sample name, so the files of one command
+/// (a source file and its tests) are checked together and two commands that write the same path
+/// (`handler` and `handler --crud`) never hide each other.
+fn render_all() -> Vec<Vec<PlannedFile>> {
+    let layout = Layout::new("/nonexistent-crate-root");
+    let now = Utc
+        .with_ymd_and_hms(2026, 1, 2, 3, 4, 5)
+        .single()
+        .expect("a valid date");
+    let mut sets = Vec::new();
+    for (name, entity) in [("Widget", "Widget"), ("WidgetLine", "WidgetLine")] {
+        for action in sample_actions(name, entity) {
+            sets.push(plan(&action, &layout, now).unwrap_or_else(|e| panic!("{action:?}: {e}")));
+        }
+    }
+    sets
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reading Rust the way the house guards do
+// ---------------------------------------------------------------------------------------------
+
+static STRING_OPEN: LazyLock<Regex> = LazyLock::new(|| re(r#"^(?:b|c)?r(#*)"|^(?:b|c)?""#));
+static CHAR_LITERAL: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^b?'(\\(u\{[0-9a-fA-F_]*\}|x[0-9a-fA-F]{2}|.)|[^\\'\n])'"));
+
+/// `src` with comments blanked, and strings too when `strings` is true (newlines kept), so a
+/// word in prose or in a message never counts as code.
+fn blank(src: &str, strings: bool) -> String {
+    let b = src.as_bytes();
+    let mut out = src.as_bytes().to_vec();
+    let mut i = 0;
+    let clear = |out: &mut Vec<u8>, from: usize, to: usize| {
+        for byte in out.iter_mut().take(to.min(b.len())).skip(from) {
+            if *byte != b'\n' {
+                *byte = b' ';
+            }
+        }
+    };
+    while i < b.len() {
+        let rest = &src[i..];
+        if rest.starts_with("//") {
+            let end = rest.find('\n').map_or(b.len(), |n| i + n);
+            clear(&mut out, i, end);
+            i = end;
+        } else if rest.starts_with("/*") {
+            let (mut depth, mut j) = (1, i + 2);
+            while j < b.len() && depth > 0 {
+                if src[j..].starts_with("/*") {
+                    depth += 1;
+                    j += 2;
+                } else if src[j..].starts_with("*/") {
+                    depth -= 1;
+                    j += 2;
+                } else {
+                    j += 1;
+                }
+            }
+            clear(&mut out, i, j);
+            i = j;
+        } else if let Some(m) = STRING_OPEN
+            .captures(rest)
+            .filter(|_| i == 0 || !(b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'_'))
+        {
+            let open = m.get(0).map_or(1, |g| g.end());
+            let end = match m.get(1) {
+                Some(hashes) => {
+                    let closing = format!("\"{}", hashes.as_str());
+                    rest[open..]
+                        .find(&closing)
+                        .map_or(b.len(), |n| i + open + n + closing.len())
+                }
+                None => {
+                    let mut j = i + open;
+                    while j < b.len() && b[j] != b'"' {
+                        j += if b[j] == b'\\' { 2 } else { 1 };
+                    }
+                    (j + 1).min(b.len())
+                }
+            };
+            if strings {
+                clear(&mut out, i, end);
+            }
+            i = end;
+        } else if let Some(m) = CHAR_LITERAL.find(rest) {
+            if strings {
+                clear(&mut out, i, i + m.end());
+            }
+            i += m.end();
+        } else {
+            i += 1;
+        }
+    }
+    String::from_utf8(out).expect("blanking keeps UTF-8 boundaries")
+}
+
+// ---------------------------------------------------------------------------------------------
+// The rules
+// ---------------------------------------------------------------------------------------------
+
+struct Found(Vec<String>);
+
+impl Found {
+    fn add(&mut self, file: &PlannedFile, rule: &str, detail: impl std::fmt::Display) {
+        self.0
+            .push(format!("{}  [{rule}]  {detail}", file.path.display()));
+    }
+}
+
+fn is_rust(f: &PlannedFile) -> bool {
+    f.path.extension().is_some_and(|e| e == "rs")
+}
+
+fn is_test_file(f: &PlannedFile) -> bool {
+    f.path.to_string_lossy().ends_with("_tests.rs")
+}
+
+fn in_layer(f: &PlannedFile, layers: &[&str]) -> bool {
+    let p = f.path.to_string_lossy();
+    layers.iter().any(|l| p.starts_with(l))
+}
+
+fn hits(pattern: &Regex, text: &str) -> Vec<String> {
+    pattern
+        .find_iter(text)
+        .map(|m| m.as_str().trim().to_string())
+        .collect()
+}
+
+fn check_everywhere(f: &PlannedFile, found: &mut Found) {
+    if f.content.contains("{{") {
+        found.add(f, "placeholder", "an unreplaced {{...}} marker is left");
+    }
+    let jargon = re(
+        r"(?i)\b(reelay|serpa|bersihir|logia|etalase)\b|\bTODO\b|\bFIXME\b|\bwave\s*\d|\bH-\d|\bW\d\s*P\d|\bphase\s*\d|\bADR[- ]?\d|\bR\d{4}\b|\bDIT\s*#?\d|generated\s+by\s+(metaphor|backbone)",
+    );
+    for hit in hits(&jargon, &f.content) {
+        found.add(
+            f,
+            "neutral",
+            format!("product name, session jargon or generator banner: {hit}"),
+        );
+    }
+}
+
+fn check_sql(f: &PlannedFile, all: &[PlannedFile], found: &mut Found) {
+    let name = f.path.to_string_lossy().into_owned();
+    if let Some(stem) = name.strip_suffix(".up.sql") {
+        if !all
+            .iter()
+            .any(|o| o.path.to_string_lossy() == format!("{stem}.down.sql"))
+        {
+            found.add(f, "migration", "an up migration without its down file");
+        }
+    }
+    if name.ends_with(".down.sql")
+        && f.template.contains("create_")
+        && !f.content.contains("DROP TABLE")
+    {
+        found.add(
+            f,
+            "migration",
+            "a create-table down migration that does not drop the table",
+        );
+    }
+}
+
+fn check_rust(f: &PlannedFile, all: &[PlannedFile], found: &mut Found) {
+    let code = blank(&f.content, true);
+    let no_comments = blank(&f.content, false);
+    let test_file = is_test_file(f);
+
+    // The file explains itself.
+    if !test_file && !f.content.trim_start().starts_with("//!") {
+        found.add(
+            f,
+            "docs",
+            "the file does not open with a `//!` module comment",
+        );
+    }
+
+    // Typed errors, never anyhow (NS03); a pure core does no I/O, clock or env (NS06).
+    if code.contains("anyhow") {
+        found.add(f, "NS03", "uses anyhow; a typed error is required");
+    }
+    if in_layer(f, &["src/domain/", "src/application/"]) && !test_file {
+        let effects = re(
+            r"\b(?:Utc|Local|SystemTime|Instant)\s*::\s*now\s*\(|(?:^|[^\w:])(?:::)?(?:sqlx|axum|reqwest)\s*::|\buse\s+(?:sqlx|axum|reqwest)\b|\bstd\s*::\s*env\b",
+        );
+        for hit in hits(&effects, &code) {
+            found.add(
+                f,
+                "NS06",
+                format!("domain/application code reaches an effect: {hit}"),
+            );
+        }
+    }
+
+    // Never panic on input (NS02), never swallow a failure (NS03).
+    if !test_file {
+        let panics = re(
+            r"\.unwrap\(\)|\.expect\(|\bpanic!|\btodo!|\bunimplemented!|\bdbg!|\bunwrap_or_default\b|\blet\s+_\s*=",
+        );
+        for hit in hits(&panics, &code) {
+            found.add(f, "NS02/NS03", format!("`{hit}` outside a test file"));
+        }
+    }
+
+    // No lossy numeric `as` casts: convert with try_from or from.
+    let casts = re(r"\bas\s+(?:u8|u16|u32|u64|u128|usize|i8|i16|i32|i64|i128|isize|f32|f64)\b");
+    for hit in hits(&casts, &code) {
+        found.add(f, "casts", format!("`{hit}`: use From or try_from"));
+    }
+
+    // Every #[allow] says why (NS12).
+    let allow = re(r"#!?\[allow\([^\]]*\)\]");
+    for hit in hits(&allow, &no_comments) {
+        if !hit.contains("reason") {
+            found.add(f, "NS12", format!("{hit} has no reason"));
+        }
+    }
+
+    // Tests live in a sibling file, wired with #[path]; never an inline `mod tests { }`.
+    let inline =
+        re(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:#\s*\[[^\]]*\]\s*)*(?:pub\s+)?mod\s+\w+\s*\{");
+    if inline.is_match(&code) {
+        found.add(
+            f,
+            "tests",
+            "an inline `#[cfg(test)] mod tests { }`; tests go in a sibling `_tests.rs` file",
+        );
+    }
+    let wired = re(r#"#\[cfg\(test\)\]\s*#\[path\s*=\s*"([^"]+)"\]\s*mod\s+tests;"#);
+    for cap in wired.captures_iter(&f.content) {
+        let sibling = f.path.with_file_name(&cap[1]);
+        if !all.iter().any(|o| o.path == sibling) {
+            found.add(
+                f,
+                "tests",
+                format!("declares {} but make does not write it", &cap[1]),
+            );
+        }
+        let stem = f
+            .path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if cap[1] != format!("{stem}_tests.rs") {
+            found.add(
+                f,
+                "tests",
+                format!("the test file is {}, expected {stem}_tests.rs", &cap[1]),
+            );
+        }
+    }
+
+    // A public error enum implements Display and std::error::Error by hand or with thiserror,
+    // so what the template generates compiles in a crate with no error library.
+    let error_enum = re(r"pub\s+enum\s+(\w*Error)\b");
+    for cap in error_enum.captures_iter(&code) {
+        let name = &cap[1];
+        let display = Regex::new(&format!(r"Display\s+for\s+{name}\b")).expect("valid");
+        let error = Regex::new(&format!(r"Error\s+for\s+{name}\b")).expect("valid");
+        if !(display.is_match(&code) && error.is_match(&code)) {
+            found.add(
+                f,
+                "NS03",
+                format!("{name} lacks `impl Display` or `impl std::error::Error`"),
+            );
+        }
+    }
+
+    if !test_file {
+        check_docs(f, &no_comments_keep_docs(&f.content), found);
+    }
+}
+
+/// The lines of a file with `//` comments dropped but `///` doc lines kept.
+fn no_comments_keep_docs(src: &str) -> Vec<String> {
+    src.lines().map(str::to_string).collect()
+}
+
+fn check_docs(f: &PlannedFile, lines: &[String], found: &mut Found) {
+    let item = re(
+        r"^(?:pub(?:\s*\([^)]*\))?\s+)(?:(?:async|const|unsafe)\s+)*(fn|struct|enum|trait|type|const|static|mod)\s+(\w+)",
+    );
+    let public_field = re(r"^\s{4}pub\s+\w+\s*:");
+    let trait_fn = re(r"^\s{4}(?:async\s+)?fn\s+(\w+)");
+    let variant = re(r"^\s{4}[A-Z]\w*\s*(?:[({,]|$)");
+    let returns_result = re(r"->\s*\w*Result\s*<");
+    let mut in_pub_trait = false;
+    let mut in_pub_enum = false;
+    for (i, line) in lines.iter().enumerate() {
+        let trimmed = line.trim_start();
+        let top = !line.starts_with(' ');
+        if top && (trimmed.starts_with('}') || trimmed.is_empty()) {
+            in_pub_trait = false;
+            in_pub_enum = false;
+        }
+        let mut needs_doc: Option<String> = None;
+        let mut fn_like = false;
+        if top {
+            if let Some(cap) = item.captures(line) {
+                if &cap[1] != "mod" {
+                    needs_doc = Some(format!("{} {}", &cap[1], &cap[2]));
+                    fn_like = &cap[1] == "fn";
+                }
+                in_pub_trait = &cap[1] == "trait";
+                in_pub_enum = &cap[1] == "enum";
+            }
+        } else if public_field.is_match(line) {
+            needs_doc = Some(format!(
+                "field `{}`",
+                trimmed.split(':').next().unwrap_or(trimmed)
+            ));
+        } else if in_pub_trait {
+            if let Some(cap) = trait_fn.captures(line) {
+                needs_doc = Some(format!("trait method {}", &cap[1]));
+                fn_like = true;
+            }
+        } else if in_pub_enum && variant.is_match(line) {
+            needs_doc = Some(format!("variant `{}`", trimmed.trim_end_matches(',')));
+        }
+        let Some(what) = needs_doc else { continue };
+        // Walk up over attributes to the doc block.
+        let mut j = i;
+        let mut doc: Vec<&str> = Vec::new();
+        while j > 0 {
+            let above = lines[j - 1].trim_start();
+            if above.starts_with("#[") && doc.is_empty() {
+                j -= 1;
+            } else if above.starts_with("///") {
+                doc.push(above);
+                j -= 1;
+            } else {
+                break;
+            }
+        }
+        if doc.is_empty() {
+            found.add(
+                f,
+                "NS08",
+                format!("public {what} has no doc comment (line {})", i + 1),
+            );
+        } else if fn_like {
+            let mut signature = String::new();
+            for l in &lines[i..] {
+                signature.push_str(l);
+                if l.contains('{') || l.trim_end().ends_with(';') {
+                    break;
+                }
+            }
+            if returns_result.is_match(&signature) && !doc.iter().any(|d| d.contains("# Errors")) {
+                found.add(f, "NS08", format!("public {what} returns a Result but its docs have no `# Errors` section (line {})", i + 1));
+            }
+        }
+    }
+}
+
+fn check_infrastructure(f: &PlannedFile, found: &mut Found) {
+    if !in_layer(f, &["src/infrastructure/"]) || is_test_file(f) {
+        return;
+    }
+    let code = blank(&f.content, true);
+    if !code.contains("sqlx") {
+        return;
+    }
+    let uses_scoped = [
+        "fetch_optional_row_scoped",
+        "fetch_all_rows_scoped",
+        "execute_scoped",
+    ]
+    .iter()
+    .filter(|helper| code.contains(**helper))
+    .count();
+    if !code.contains("backbone_orm::org_scope") || uses_scoped == 0 {
+        found.add(f, "tenancy", "a Postgres repository must run its queries through backbone_orm::org_scope's scoped helpers");
+    }
+    let direct = re(
+        r"\.(?:fetch_one|fetch_all|fetch_optional|fetch|execute)\s*\(\s*&?\s*(?:\*\s*)?(?:self\s*\.\s*)?pool\b|sqlx\s*::\s*query(?:_as|_scalar)?!",
+    );
+    for hit in hits(&direct, &code) {
+        found.add(
+            f,
+            "tenancy",
+            format!("a query that bypasses the org-fenced helpers: {hit}"),
+        );
+    }
+}
+
+fn check_handler(f: &PlannedFile, found: &mut Found) {
+    if !in_layer(f, &["src/presentation/"]) || is_test_file(f) {
+        return;
+    }
+    for status in ["BAD_REQUEST", "CONFLICT", "NOT_FOUND"] {
+        if !f.content.contains(&format!("StatusCode::{status}")) {
+            found.add(f, "handler", format!("the error mapping lacks {status}: bad input is 400, a refusing state is 409, outside the caller's scope is 404"));
+        }
+    }
+    if !f.content.contains("\"code\"") {
+        found.add(f, "handler", "the error body has no stable `code`");
+    }
+}
+
+fn check_rustfmt(files: &[PlannedFile], found: &mut Found) {
+    let root = tempfile::tempdir().expect("a temp dir");
+    for f in files {
+        let target = root.path().join(&f.path);
+        fs::create_dir_all(target.parent().expect("a parent")).expect("create dirs");
+        fs::write(&target, &f.content).expect("write");
+    }
+    for f in files.iter().filter(|f| is_rust(f)) {
+        let out = Command::new("rustfmt")
+            .args(["--edition", "2021", "--check"])
+            .arg(root.path().join(&f.path))
+            .output()
+            .expect("rustfmt must be installed (it ships with the Rust toolchain)");
+        if !out.status.success() {
+            let text = String::from_utf8_lossy(&out.stdout).to_string()
+                + &String::from_utf8_lossy(&out.stderr);
+            let first: Vec<&str> = text
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .take(6)
+                .collect();
+            found.add(
+                f,
+                "rustfmt",
+                format!(
+                    "does not parse or is not rustfmt-clean: {}",
+                    first.join(" | ")
+                ),
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The tests
+// ---------------------------------------------------------------------------------------------
+
+fn templates_on_disk() -> BTreeSet<String> {
+    fn walk(dir: &Path, base: &Path, out: &mut BTreeSet<String>) {
+        for entry in fs::read_dir(dir)
+            .expect("read the template folder")
+            .flatten()
+        {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, base, out);
+            } else if let Ok(rel) = path.strip_prefix(base) {
+                out.insert(rel.to_string_lossy().into_owned());
+            }
+        }
+    }
+    let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/templates/make");
+    let mut out = BTreeSet::new();
+    walk(&base, &base, &mut out);
+    out
+}
+
+#[test]
+fn every_template_file_is_embedded_and_rendered() {
+    let on_disk = templates_on_disk();
+    let embedded: BTreeSet<String> = all_templates().iter().map(|t| t.id.to_string()).collect();
+    let rendered: BTreeSet<String> = render_all()
+        .iter()
+        .flatten()
+        .map(|f| f.template.to_string())
+        .collect();
+    let mut problems = Vec::new();
+    for id in on_disk.difference(&embedded) {
+        problems.push(format!("{id}: a template file that make never embeds"));
+    }
+    for id in embedded.difference(&on_disk) {
+        problems.push(format!("{id}: embedded but the file is gone"));
+    }
+    for id in embedded.difference(&rendered) {
+        problems.push(format!(
+            "{id}: embedded but no command renders it, so nothing checks it"
+        ));
+    }
+    assert!(problems.is_empty(), "\n{}\n", problems.join("\n"));
+}
+
+#[test]
+fn rendered_templates_follow_the_house_rules() {
+    let sets = render_all();
+    assert!(!sets.is_empty());
+    let mut found = Found(Vec::new());
+    for files in &sets {
+        for f in files {
+            check_everywhere(f, &mut found);
+            if is_rust(f) {
+                check_rust(f, files, &mut found);
+                check_infrastructure(f, &mut found);
+                check_handler(f, &mut found);
+            }
+            if f.path.extension().is_some_and(|e| e == "sql") {
+                check_sql(f, files, &mut found);
+            }
+        }
+        check_rustfmt(files, &mut found);
+    }
+    found.0.sort();
+    found.0.dedup();
+    assert!(
+        found.0.is_empty(),
+        "\n{} template rule violation(s):\n{}\n",
+        found.0.len(),
+        found.0.join("\n")
+    );
+}
