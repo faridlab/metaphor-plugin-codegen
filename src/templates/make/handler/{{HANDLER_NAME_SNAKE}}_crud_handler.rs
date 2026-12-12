@@ -13,8 +13,11 @@
 //! things refuses, `503` when the database cannot answer, and `500` for anything else (logged,
 //! never shown).
 //!
-//! Every route needs an authentication decision: layer the session middleware on [`routes`] where
-//! it is mounted, or state why a route is open.
+//! Every route is guarded and fails closed: `guarded(route, "<resource>:<action>")` refuses a
+//! request with no session (`401`) or without the permission (`403`) before the handler runs, so
+//! nothing here is reachable until the permission is granted to a role. The permissions are named
+//! beside each `.route(` call. Opening a route is a deliberate act of its own, written by hand as
+//! `// unguarded: <why>`; layer the session middleware on [`routes`] where it is mounted.
 
 use std::error::Error;
 use std::fmt;
@@ -26,9 +29,10 @@ use axum::{
     extract::{Path, Query},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{delete, get, post, put},
     Extension, Json, Router,
 };
+use backbone_core::http::guarded;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -163,8 +167,23 @@ struct {{HANDLER_NAME}}State {
 /// The `{{HANDLER_NAME}}` routes, ready to merge under `/v1`.
 pub fn routes(port: Arc<dyn {{HANDLER_NAME}}Port>) -> Router {
     Router::new()
-        .route("/{{COLLECTION}}", get(list).post(create))
-        .route("/{{COLLECTION}}/:id", get(read).put(update).delete(remove))
+        .route("/{{COLLECTION}}", guarded(get(list), "{{HANDLER_NAME_SNAKE}}:read"))
+        .route(
+            "/{{COLLECTION}}",
+            guarded(post(create), "{{HANDLER_NAME_SNAKE}}:create"),
+        )
+        .route(
+            "/{{COLLECTION}}/:id",
+            guarded(get(read), "{{HANDLER_NAME_SNAKE}}:read"),
+        )
+        .route(
+            "/{{COLLECTION}}/:id",
+            guarded(put(update), "{{HANDLER_NAME_SNAKE}}:update"),
+        )
+        .route(
+            "/{{COLLECTION}}/:id",
+            guarded(delete(remove), "{{HANDLER_NAME_SNAKE}}:delete"),
+        )
         .layer(Extension({{HANDLER_NAME}}State { port }))
 }
 

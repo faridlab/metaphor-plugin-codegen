@@ -1,4 +1,6 @@
 use super::*;
+use axum::{body::Body, http::Request};
+use tower::ServiceExt;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -83,4 +85,29 @@ async fn an_unavailable_database_is_a_503_and_an_internal_failure_hides_its_deta
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert!(!body.to_string().contains("hunter2"));
     Ok(())
+}
+
+/// Every route of `app` answers 401 to a request that carries no session: nothing is reachable
+/// until the permission is granted. (A caller with a session but without the permission is
+/// refused 403 by the same guard.)
+async fn every_route_is_closed(app: Router, calls: &[(&str, &str)]) -> TestResult {
+    for (method, uri) in calls {
+        let request = Request::builder()
+            .method(*method)
+            .uri(*uri)
+            .body(Body::empty())?;
+        let response = app.clone().oneshot(request).await?;
+        assert_eq!(
+            response.status(),
+            StatusCode::UNAUTHORIZED,
+            "{method} {uri} must be guarded"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_route_is_guarded_and_closed_without_a_session() -> TestResult {
+    let app = routes(Arc::new(FakePort(Err({{HANDLER_NAME}}Error::NotFound))));
+    every_route_is_closed(app, &[("GET", "/{{COLLECTION}}/00000000-0000-0000-0000-000000000001")]).await
 }

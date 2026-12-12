@@ -471,12 +471,26 @@ pub fn follow_up(action: &MakeAction, layout: &Layout) -> Vec<String> {
             "run `metaphor schema generate` so {path} declares its extension: the generator adds \
              that line only once the extension file exists, and a generated file is never edited by hand"
         )],
-        MakeAction::Flow { name, verb, .. } => {
+        MakeAction::Flow {
+            name, entity, verb, ..
+        } => {
             let mut steps = flow_follow_up(name, verb, layout);
-            steps.push(ROUTE_AUTH_STEP.to_string());
+            if let (Ok(e), Ok(v)) = (Names::parse(entity), Names::parse(verb)) {
+                steps.push(grant_step(&e.snake, &["read", v.snake.as_str()]));
+            }
             steps
         }
-        MakeAction::Handler { .. } => vec![ROUTE_AUTH_STEP.to_string()],
+        MakeAction::Handler { name, crud, .. } => Names::parse(name).map_or_else(
+            |_| Vec::new(),
+            |n| {
+                let actions: &[&str] = if *crud {
+                    &["read", "create", "update", "delete"]
+                } else {
+                    &["read"]
+                };
+                vec![grant_step(&n.snake, actions)]
+            },
+        ),
         MakeAction::Consumer { name, event, .. } => {
             let (Ok(n), Ok(e)) = (Names::parse(name), Names::parse(event)) else {
                 return Vec::new();
@@ -554,6 +568,17 @@ fn flow_follow_up(name: &str, verb: &str, layout: &Layout) -> Vec<String> {
     ]
 }
 
-/// A route is a decision about who may call it, which no template can make. The schema tool's
-/// `doctor` reports each route until the decision is written down.
-const ROUTE_AUTH_STEP: &str = "decide who may call each route: `metaphor schema doctor` reports a route until it is wrapped in `guarded(route, \"<entity>:<verb>\")` (backbone_core::http::guarded), or carries `// unguarded: <why>` on or above its `.route(` line";
+/// Every generated route is wrapped in `guarded(route, "<resource>:<action>")`, so it is closed
+/// (401 without a session, 403 without the permission) until the permission is granted. Opening
+/// a route stays a deliberate hand act, `// unguarded: <why>`, which `make` never writes.
+fn grant_step(resource: &str, actions: &[&str]) -> String {
+    let permissions: Vec<String> = actions.iter().map(|a| format!("{resource}:{a}")).collect();
+    format!(
+        "every route is closed until its permission is granted: grant {} to the roles that may call them (the identity module's grants; nothing is allowed by default)",
+        permissions
+            .iter()
+            .map(|p| format!("`{p}`"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    )
+}

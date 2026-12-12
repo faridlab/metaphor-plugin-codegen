@@ -11,8 +11,11 @@
 //! of things refuses, `503` when the database cannot answer, and `500` for anything else (logged,
 //! never shown).
 //!
-//! Every route needs an authentication decision: layer the session middleware on [`routes`] where
-//! it is mounted, or state why a route is open.
+//! Every route is guarded and fails closed: `guarded(route, "<resource>:<action>")` refuses a
+//! request with no session (`401`) or without the permission (`403`) before the handler runs, so
+//! nothing here is reachable until the permission is granted to a role. The permissions are named
+//! beside each `.route(` call. Opening a route is a deliberate act of its own, written by hand as
+//! `// unguarded: <why>`; layer the session middleware on [`routes`] where it is mounted.
 
 use std::sync::Arc;
 
@@ -21,9 +24,10 @@ use axum::{
     extract::Path,
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, put},
     Extension, Json, Router,
 };
+use backbone_core::http::guarded;
 use uuid::Uuid;
 
 use crate::application::services::{{FLOW_NAME_SNAKE}}_service::{{{FLOW_NAME}}Error, {{FLOW_NAME}}Service};
@@ -40,7 +44,14 @@ struct {{FLOW_NAME}}State {
 /// The `{{FLOW_NAME_WORDS}}` routes, ready to merge under `/v1`.
 pub fn routes(service: Arc<{{FLOW_NAME}}Service>) -> Router {
     Router::new()
-        .route("/{{COLLECTION}}/:id", get(read).put(apply))
+        .route(
+            "/{{COLLECTION}}/:id",
+            guarded(get(read), "{{ENTITY_NAME_SNAKE}}:read"),
+        )
+        .route(
+            "/{{COLLECTION}}/:id",
+            guarded(put(apply), "{{ENTITY_NAME_SNAKE}}:{{VERB}}"),
+        )
         .layer(Extension({{FLOW_NAME}}State { service }))
 }
 

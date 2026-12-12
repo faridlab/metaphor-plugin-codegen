@@ -943,3 +943,29 @@ fn a_generated_folder_with_no_extension_hook_gives_way_to_the_hand_written_plura
         .all(|f| f.path.starts_with("src/domain/event/")));
     Ok(())
 }
+
+#[test]
+fn a_flow_and_a_handler_say_which_permissions_to_grant() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    let layout = Layout::new(dir.path());
+    let flow_steps = metaphor_codegen::commands::make::follow_up(
+        &flow("delivery_note", "DeliveryNote", "confirm"),
+        &layout,
+    );
+    let last = flow_steps.last().cloned().unwrap_or_default();
+    assert!(
+        last.contains("`delivery_note:read`, `delivery_note:confirm`"),
+        "{last}"
+    );
+    let crud = MakeAction::Handler {
+        name: "payment".to_string(),
+        module: None,
+        crud: true,
+    };
+    let steps = metaphor_codegen::commands::make::follow_up(&crud, &layout);
+    assert!(
+        steps[0].contains("`payment:read`, `payment:create`, `payment:update`, `payment:delete`")
+    );
+    Ok(())
+}

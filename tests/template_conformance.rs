@@ -540,6 +540,7 @@ fn check_rust(f: &PlannedFile, all: &[PlannedFile], found: &mut Found) {
     }
 
     // Typed errors, never anyhow (NS03); a pure core does no I/O, clock or env (NS06).
+    check_no_unguarded_marker(f, found);
     // `lib.ext.rs` answers the generated build with `anyhow::Result`, as ADR-0031 fixes it.
     if code.contains("anyhow") && !f.path.ends_with("lib.ext.rs") {
         found.add(f, "NS03", "uses anyhow; a typed error is required");
@@ -760,6 +761,68 @@ fn check_handler(f: &PlannedFile, found: &mut Found) {
     }
     if !f.content.contains("\"code\"") {
         found.add(f, "handler", "the error body has no stable `code`");
+    }
+    check_routes_guarded(f, found);
+}
+
+/// Every `.route(` call wraps its handler in `guarded(route, "<resource>:<action>")`, with a
+/// permission named `<resource>:<action>`, so a generated route is closed until it is granted.
+fn check_routes_guarded(f: &PlannedFile, found: &mut Found) {
+    let code = blank(&f.content, false);
+    let literal = re(r#""[a-z0-9_]+:[a-z0-9_]+""#);
+    let mut routes = 0;
+    for m in code.match_indices(".route(") {
+        routes += 1;
+        let open = m.0 + m.1.len() - 1;
+        let mut depth = 0_usize;
+        let mut end = code.len();
+        for (i, c) in code[open..].char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = open + i + 1;
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let call = &code[open..end];
+        if !call.contains("guarded(") || !literal.is_match(call) {
+            found.add(
+                f,
+                "guard",
+                format!(
+                    "a route is not wrapped in guarded(route, \"<resource>:<action>\"): {}",
+                    call.split_whitespace().collect::<Vec<_>>().join(" ")
+                ),
+            );
+        }
+    }
+    if routes == 0 {
+        found.add(
+            f,
+            "guard",
+            "a presentation file with no `.route(` call to check",
+        );
+    }
+}
+
+/// A generated file never opens a route: `// unguarded: <why>` is a deliberate hand act. Doc
+/// comments may mention it.
+fn check_no_unguarded_marker(f: &PlannedFile, found: &mut Found) {
+    let marker = re(r"//\s*unguarded");
+    for line in f.content.lines() {
+        let doc = line.trim_start().starts_with("//!") || line.trim_start().starts_with("///");
+        if !doc && marker.is_match(line) {
+            found.add(
+                f,
+                "guard",
+                format!("emits an unguarded marker: {}", line.trim()),
+            );
+        }
     }
 }
 

@@ -93,6 +93,7 @@ pub(super) fn plan_flow(
         ("FLOW_NAME_WORDS", n.words.as_str()),
         ("ENTITY_NAME", e.pascal.as_str()),
         ("ENTITY_NAME_WORDS", e.words.as_str()),
+        ("ENTITY_NAME_SNAKE", e.snake.as_str()),
         ("COLLECTION", e.plural.as_str()),
         ("VERB", v.snake.as_str()),
         ("VERB_PASCAL", v.pascal.as_str()),
