@@ -17,6 +17,7 @@ mod layout;
 mod names;
 mod plan;
 mod templates;
+mod user_owned;
 mod writer;
 
 use anyhow::Result;
@@ -29,7 +30,8 @@ pub use layout::{resolve_crate, Layout};
 pub use names::Names;
 pub use plan::{plan, PlannedFile};
 pub use templates::{all as all_templates, render, Template};
-pub use writer::{write_all, WriteReport};
+pub use user_owned::{declare, Declared};
+pub use writer::{write_all, ManualStep, WriteReport};
 
 /// Make command actions (Laravel-style scaffolding)
 #[derive(Subcommand, Clone, Debug)]
@@ -274,13 +276,14 @@ pub async fn run(cwd: &Path, action: &MakeAction) -> Result<()> {
             let root = resolve_crate(cwd, action.module())?;
             let files = plan(action, &Layout::new(&root), Utc::now())?;
             let report = write_all(&root, &files)?;
-            print_report(&report);
+            let declared = declare(&root, &report.created)?;
+            print_report(&report, &declared);
             Ok(())
         }
     }
 }
 
-fn print_report(report: &WriteReport) {
+fn print_report(report: &WriteReport, declared: &Declared) {
     for path in &report.created {
         println!("  {} Created: {}", "ok".green(), path.display());
     }
@@ -290,15 +293,27 @@ fn print_report(report: &WriteReport) {
     for path in &report.registered {
         println!("  {} Updated: {}", "ok".green(), path.display());
     }
-    for path in &report.new_module_files {
-        let folder = path.parent().and_then(|p| p.file_name()).map_or_else(
-            || "the new folder".to_string(),
-            |name| name.to_string_lossy().into_owned(),
-        );
-        println!(
-            "  {} {} is new: declare `pub mod {folder};` in the parent module so the crate builds it",
+    match declared {
+        Declared::Added(entries) => println!(
+            "  {} Added {} entr{} to user_owned in metaphor.codegen.yaml",
+            "ok".green(),
+            entries.len(),
+            if entries.len() == 1 { "y" } else { "ies" },
+        ),
+        Declared::ByHand(entries) => println!(
+            "  {} user_owned in metaphor.codegen.yaml is an inline list: add {} by hand",
             "note".yellow(),
-            path.display(),
+            entries.join(", "),
+        ),
+        Declared::NotUsed | Declared::AlreadyCovered => {}
+    }
+    for step in &report.manual {
+        println!(
+            "  {} add to {} by hand ({}): {}",
+            "note".yellow(),
+            step.file.display(),
+            step.reason,
+            step.lines.join(" "),
         );
     }
 }

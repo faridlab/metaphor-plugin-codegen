@@ -45,7 +45,7 @@ const MODULES: [(&str, &str); 4] = [
     ("src/application/mod.rs", "pub mod commands;\npub mod queries;\n"),
     (
         "src/domain/mod.rs",
-        "pub mod aggregate;\npub mod event;\npub mod repositories;\npub mod services;\npub mod specification;\npub mod value_object;\n",
+        "pub mod aggregates;\npub mod events;\npub mod repositories;\npub mod services;\npub mod specifications;\npub mod value_objects;\n",
     ),
     ("src/infrastructure/mod.rs", "pub mod persistence;\n"),
     ("src/presentation/mod.rs", "pub mod http;\n"),
