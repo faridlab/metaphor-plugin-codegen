@@ -142,7 +142,33 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         ),
         MakeAction::ValueObject { name, .. } => plan_value_object(name, layout),
         MakeAction::Specification { name, .. } => plan_specification(name, layout),
+        MakeAction::StateSpecSupport { .. } => Ok(plan_state_spec(layout)),
     }
+}
+
+/// `make state-spec-support`: the machine loader and its tests, declared for tests only.
+fn plan_state_spec(layout: &Layout) -> Vec<PlannedFile> {
+    let stem = "state_spec_test_support";
+    let mut files = with_tests(
+        (&templates::STATE_SPEC, &templates::STATE_SPEC_TESTS),
+        &layout.shared(),
+        stem,
+        &[],
+    );
+    if let Some(source) = files.first_mut() {
+        source.registers = vec![format!(
+            "/// Test support: the state machines declared in `schema/hooks`, loaded as data.\n#[cfg(test)]\npub(crate) mod {stem};"
+        )];
+    }
+    files
+}
+
+/// Whether the crate's manifest names `serde_yaml` as a dependency of any kind.
+fn has_serde_yaml(layout: &Layout) -> bool {
+    std::fs::read_to_string(layout.root().join("Cargo.toml")).is_ok_and(|text| {
+        text.lines()
+            .any(|l| l.trim_start().starts_with("serde_yaml"))
+    })
 }
 
 fn plan_command(name: &str, entity: &str, layout: &Layout) -> Result<Vec<PlannedFile>> {
@@ -475,6 +501,18 @@ fn plan_migration(
 #[must_use]
 pub fn follow_up(action: &MakeAction, layout: &Layout) -> Vec<String> {
     match action {
+        MakeAction::StateSpecSupport { .. } => {
+            let mut steps = Vec::new();
+            if !has_serde_yaml(layout) {
+                steps.push(
+                    "add `serde_yaml = \"0.9\"` under [dev-dependencies] in Cargo.toml: the loader reads the hook files with it".to_string(),
+                );
+            }
+            steps.push(
+                "load a machine in a test with `Machine::load(\"<file>.hook.yaml\", \"<Entity>\", \"<field>\")` and compare it with the code's states and moves; `metaphor schema spec-guard skeleton --hook <file> --missing` writes the stubs".to_string(),
+            );
+            steps
+        }
         MakeAction::Ext { path, .. } => vec![format!(
             "run `metaphor schema generate` so {path} declares its extension: the generator adds \
              that line only once the extension file exists, and a generated file is never edited by hand"

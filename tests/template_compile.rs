@@ -37,6 +37,7 @@ tracing = "0.1"
 uuid = { version = "1", features = ["serde"] }
 
 [dev-dependencies]
+serde_yaml = "0.9"
 tokio = { version = "1", features = ["macros", "rt"] }
 tower = { version = "0.5", features = ["util"] }
 "#;
@@ -123,6 +124,7 @@ fn actions() -> Vec<MakeAction> {
             name: s("WidgetIsActive"),
             module: None,
         },
+        MakeAction::StateSpecSupport { module: None },
     ]
 }
 

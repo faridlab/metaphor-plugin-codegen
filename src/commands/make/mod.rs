@@ -323,6 +323,18 @@ pub enum MakeAction {
         module: Option<String>,
     },
 
+    /// Create the test helper that loads a state machine from `schema/hooks` as data
+    ///
+    /// Writes `src/shared/state_spec_test_support.rs` and its tests: `Machine::load(file,
+    /// entity, field)`, the call `metaphor schema spec-guard` counts as a machine's test, plus
+    /// readers for the transition trigger and the functions a migration defines.
+    #[command(name = "state-spec-support")]
+    StateSpecSupport {
+        /// Target `libs/modules/<name>` crate; omit it to use the crate in the current directory
+        #[arg(short, long)]
+        module: Option<String>,
+    },
+
     /// Create a specification (business rule)
     #[command(name = "spec")]
     Specification {
@@ -356,7 +368,8 @@ impl MakeAction {
             | MakeAction::Test { module, .. }
             | MakeAction::Migration { module, .. }
             | MakeAction::ValueObject { module, .. }
-            | MakeAction::Specification { module, .. } => module.as_deref(),
+            | MakeAction::Specification { module, .. }
+            | MakeAction::StateSpecSupport { module } => module.as_deref(),
         }
     }
 }
