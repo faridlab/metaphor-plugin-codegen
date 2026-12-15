@@ -155,6 +155,12 @@ impl Layout {
         self.dir("src/domain/specifications", &["src/domain/specification"])
     }
 
+    /// Code shared across the crate's layers, test support included.
+    #[must_use]
+    pub fn shared(&self) -> PathBuf {
+        self.dir("src/shared", &[])
+    }
+
     /// Aggregate roots.
     #[must_use]
     pub fn aggregates(&self) -> PathBuf {

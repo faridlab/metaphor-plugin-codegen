@@ -64,6 +64,9 @@ pub(crate) const EVENT_TESTS: Template = template!("event/{{EVENT_NAME_SNAKE}}_t
 pub(crate) const SPECIFICATION: Template = template!("specification/{{SPEC_NAME_SNAKE}}.rs");
 pub(crate) const SPECIFICATION_TESTS: Template =
     template!("specification/{{SPEC_NAME_SNAKE}}_tests.rs");
+pub(crate) const STATE_SPEC: Template = template!("state_spec/state_spec_test_support.rs");
+pub(crate) const STATE_SPEC_TESTS: Template =
+    template!("state_spec/state_spec_test_support_tests.rs");
 pub(crate) const VALUE_OBJECT: Template = template!("value_object/{{VALUE_OBJECT_NAME_SNAKE}}.rs");
 pub(crate) const VALUE_OBJECT_TESTS: Template =
     template!("value_object/{{VALUE_OBJECT_NAME_SNAKE}}_tests.rs");
@@ -109,6 +112,8 @@ pub fn all() -> &'static [Template] {
         AGGREGATE_TESTS,
         REFUSAL,
         REFUSAL_TESTS,
+        STATE_SPEC,
+        STATE_SPEC_TESTS,
         EXT_MOD,
         EXT_ITEM,
         EXT_LIB,

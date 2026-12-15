@@ -51,6 +51,7 @@ the crates that generate any.
 | specification | `src/domain/specifications` | `src/domain/specification` |
 | refusal, flow rules | `src/domain/entities` | `src/domain/refusals` |
 | flow and consumer service | `src/application/services` | |
+| state machine test support | `src/shared` | |
 | hook file | `schema/hooks` | |
 | migration | `migrations` | |
 
@@ -603,6 +604,32 @@ metaphor-codegen make spec PaymentIsValid
 rule asks a candidate for its facts through a small trait, so the specification depends on no
 entity. Combine specifications with plain `&&`, `||` and `!`: the old `And`, `Or` and `Not` wrapper
 types were removed because nothing used them.
+
+---
+
+## make state-spec-support
+
+The test helper that loads a state machine from `schema/hooks` as data, so a test compares the
+code's states and moves with the spec itself and never with a hand-copied table.
+
+| Argument | Required | Default | Description |
+|----------|:--------:|---------|-------------|
+| `-m`, `--module` | No | current crate | Target `libs/modules/<name>` crate |
+
+```bash
+metaphor-codegen make state-spec-support
+```
+
+**Writes:** `src/shared/state_spec_test_support.rs` and its tests, declared in `src/shared/mod.rs`
+under `#[cfg(test)]`. `Machine::load("<file>.hook.yaml", "<Entity>", "<field>")` is the call
+`metaphor schema spec-guard` counts as a machine's test, and its skeleton stubs call it. The loader
+reads every machine shape the schema grammar accepts (a `state_machines:` list or a file's own
+`states:` block; states as a list or a map; transitions as a list or a map keyed by verb; `from:` as
+a state, a list, `null` or absent, spelled `*`), and checks the machine's bookkeeping before a test
+trusts it. Beside it: `trigger_pairs(table, field)` reads the pairs the generated transition trigger
+allows, and `migration_function(migration, "schema.name")` cuts a function's text from a migration,
+for the rules only the database holds. **Next:** add `serde_yaml = "0.9"` under `[dev-dependencies]`
+when the crate lacks it; `make` says so.
 
 ---
 

@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-16
+
+### Added
+
+- `make state-spec-support`: the test helper that loads a state machine from `schema/hooks` as data,
+  written to `src/shared/state_spec_test_support.rs` with its tests and declared under `#[cfg(test)]`.
+  `Machine::load("<file>.hook.yaml", "<Entity>", "<field>")` is the call `metaphor schema spec-guard`
+  counts as a machine's test. The loader reads every machine shape the schema grammar accepts (a
+  `state_machines:` list or a file's own `states:` block, states as a list or a map with an
+  `initial: true` mark, transitions as a list or a map keyed by verb, `from:` as a state, a list,
+  `null` or absent) and checks the machine's bookkeeping first. `trigger_pairs(table, field)` reads
+  the pairs a generated transition trigger allows, one field at a time, moves from any state
+  included; `migration_function(migration, "schema.name")` cuts a function from a migration by its
+  own dollar quote. `make` asks for `serde_yaml` under `[dev-dependencies]` when the crate lacks it.
+
+### Changed
+
+- The template conformance test counts a `*_test_support.rs` file that `make` declares under
+  `#[cfg(test)]` as test code: a panic is how test support fails the test that called it.
+
 ## [0.5.0] - 2026-12-12
 
 ### Added

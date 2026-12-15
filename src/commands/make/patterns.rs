@@ -58,6 +58,11 @@ const PATTERNS: &[Pattern] = &[
             examples: &[one("refusal cart")],
         },
         Pattern {
+            slug: "state-spec-support",
+            intro: intro!("state_spec"),
+            examples: &[one("state-spec-support")],
+        },
+        Pattern {
             slug: "spec",
             intro: intro!("specification"),
             examples: &[one("spec CartIsOpen")],

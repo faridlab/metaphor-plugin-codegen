@@ -71,6 +71,7 @@ fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
 /// The shapes that read the disk or write more than one layer: `ext`, `hook-rule`, `flow` and the like.
 fn shape_actions(name: &str, entity: &str) -> Vec<MakeAction> {
     vec![
+        MakeAction::StateSpecSupport { module: None },
         MakeAction::Ext {
             path: "src/application/service/order_service.rs".to_string(),
             module: None,
@@ -356,8 +357,14 @@ fn is_rust(f: &PlannedFile) -> bool {
     f.path.extension().is_some_and(|e| e == "rs")
 }
 
+/// A test file, or test support: a `*_test_support.rs` module is declared under `#[cfg(test)]`
+/// (the conformance test checks the line `make` registers), so it is test code, and a panic is
+/// how it fails the test that called it.
 fn is_test_file(f: &PlannedFile) -> bool {
-    f.path.to_string_lossy().ends_with("_tests.rs")
+    let path = f.path.to_string_lossy();
+    let support = path.ends_with("_test_support.rs")
+        && f.registers.iter().any(|r| r.contains("#[cfg(test)]"));
+    path.ends_with("_tests.rs") || support
 }
 
 fn in_layer(f: &PlannedFile, layers: &[&str]) -> bool {
