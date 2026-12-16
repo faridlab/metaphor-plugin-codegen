@@ -13,6 +13,7 @@
 //! - `make migration` creates a migration with its up and down files
 //! - `make test` points to the test generator in the dev plugin
 
+mod examples;
 mod extension;
 mod hook_rule;
 mod layout;
@@ -31,6 +32,7 @@ use clap::Subcommand;
 use colored::Colorize;
 use std::path::Path;
 
+pub use examples::{examples_for, page_path, WorkedExample, DEFAULT_PAGE};
 pub use layout::{resolve_crate, Layout};
 pub use names::Names;
 pub use patterns::{all as all_patterns, render_pages, run as run_patterns, Example, Pattern};
@@ -348,6 +350,33 @@ pub enum MakeAction {
 }
 
 impl MakeAction {
+    /// The command as a person types it after `metaphor make` (`value-object`, `hook-rule`).
+    #[must_use]
+    pub fn command_name(&self) -> &'static str {
+        match self {
+            MakeAction::Module { .. } => "module",
+            MakeAction::Entity { .. } => "entity",
+            MakeAction::Command { .. } => "command",
+            MakeAction::Query { .. } => "query",
+            MakeAction::Repository { .. } => "repository",
+            MakeAction::Handler { .. } => "handler",
+            MakeAction::Flow { .. } => "flow",
+            MakeAction::Refusal { .. } => "refusal",
+            MakeAction::HookRule { .. } => "hook-rule",
+            MakeAction::Ext { .. } => "ext",
+            MakeAction::Consumer { .. } => "consumer",
+            MakeAction::Patterns { .. } => "patterns",
+            MakeAction::Aggregate { .. } => "aggregate",
+            MakeAction::Service { .. } => "service",
+            MakeAction::Event { .. } => "event",
+            MakeAction::Test { .. } => "test",
+            MakeAction::Migration { .. } => "migration",
+            MakeAction::ValueObject { .. } => "value-object",
+            MakeAction::StateSpecSupport { .. } => "state-spec-support",
+            MakeAction::Specification { .. } => "spec",
+        }
+    }
+
     /// The `--module` the command was given, if it has one.
     fn module(&self) -> Option<&str> {
         match self {
@@ -422,6 +451,19 @@ pub async fn run(cwd: &Path, action: &MakeAction) -> Result<()> {
             print_report(&report, &declared);
             for line in follow_up(action, &Layout::new(&root)) {
                 println!("  {} {line}", "next".yellow());
+            }
+            for example in examples::find(&root, action.command_name()) {
+                let why = if example.why.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {}", example.why)
+                };
+                println!(
+                    "  {} {} ({}){why}",
+                    "example".cyan(),
+                    example.path,
+                    example.kind
+                );
             }
             Ok(())
         }
