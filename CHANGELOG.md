@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-17
+
+### Added
+
+- `make consumer --once-by <natural key>`: a consumer for a service that binds its tenancy scope on
+  the database session, not inside one transaction. The inbox claim and the effect cannot share a
+  transaction there, and a claim kept without its effect loses the event, so the consumer writes no
+  inbox claim. The effect is once-only by its own natural key instead: one statement that writes all
+  of it or none of it under a unique key and does nothing when the key is there. `--once-by` must
+  state the key (the unique constraint, or the columns it covers), and a value that states nothing,
+  such as `natural-key`, is refused. It writes a consumer over one `Effect` port (`apply` answers
+  `Applied` or `Duplicate`) whose tests run on a fake table that holds the key, and an adapter whose
+  `pub const ONCE_BY` carries the key. A database failure is sorted into `Retry` (the row stays
+  pending) or `Rejected` (the row is marked dead), and nothing is answered as success for a dropped
+  effect. The default `make consumer` is unchanged.
+- The variant answers one `DeliveryError` (`Retry` or `Rejected`) shared by every consumer of the
+  crate, with `settle` to merge the answers of several consumers handed one outbox row and a
+  conversion into the relay's `OutboxError`. `make` writes it once and leaves an existing one alone.
+  `--delivery-error <module path>`, or a top-level `delivery_error:` key in `metaphor.codegen.yaml`
+  (the flag wins), names a module that already holds it, and `make` then imports it and writes none.
+  The module path is checked the way `--error-helper` is.
+- `make check` accepts a natural-key consumer: its error mark is carried by a `use` of the shared
+  `DeliveryError`, and its adapter's inbox-claim mark by a stated `const ONCE_BY: &str = "<key>"`
+  (not a commented one, not an empty one).
+- The consumer pattern page shows both shapes, and the conformance test renders the variant with
+  and without a named outcome module, holds it to no inbox claim, no transaction of its own, no
+  error enum of its own and the stated key in the adapter, and proves a hand-written twin of each
+  way of skipping the key fails.
+
 ## [0.9.0] - 2026-12-17
 
 ### Added
