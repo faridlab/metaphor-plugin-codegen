@@ -250,10 +250,12 @@ An HTTP handler that only maps the wire onto an application port. No business ru
 | `name` | Yes | -- | Resource name (e.g., `payment`) |
 | `-m`, `--module` | No | current crate | Target `libs/modules/<name>` crate |
 | `--crud` | No | `false` | Generate list, create, read, update and delete |
+| `--error-helper` | No | `error_helper:` in `metaphor.codegen.yaml`, else none | Module path of the crate's shared error helper (e.g. `crate::shared::error_response`) |
 
 ```bash
 metaphor-codegen make handler payment            # GET /payments/:id
 metaphor-codegen make handler payment --crud     # the five operations
+metaphor-codegen make handler payment --error-helper crate::shared::error_response
 ```
 
 **Writes:** `src/presentation/http/payment_handler.rs` and `payment_handler_tests.rs` (both
@@ -272,6 +274,25 @@ nothing is reachable until the permission is granted to a role. `make` prints wh
 grant, and declares them under `authorization: permissions:` in `schema/models/index.model.yaml` when
 the crate has one (`schema doctor` reports a guard that names a permission the vocabulary lacks).
 Opening a route is a deliberate hand act, `// unguarded: <why>`, which `make` never writes.
+
+**The error body.** By default the handler holds a private `error_body` function that builds the
+envelope. A service that keeps its error body in one module (and counts a private error function or
+a hand-built `{ "error": ... }` anywhere else as debt) names that module, and the handler then
+imports `error_response` and `error_response_with` from it and writes no error body of its own. The
+module must offer `error_response(status: StatusCode, code: &str, message: impl Into<String>) ->
+Response` and `error_response_with(status, code, message, details: serde_json::Value) -> Response`,
+which merges the fields of an object `details` beside `code` and `message`; the handler passes the
+field at fault as `{ "field": ... }`. The path comes from `--error-helper`, or, for every handler of
+the crate, from a top-level key of `metaphor.codegen.yaml`, with the flag winning:
+
+```yaml
+error_helper: crate::shared::error_response
+```
+
+A value that is not a module path is refused, and so is a `crate::` path that names no module of the
+crate (a stale setting would otherwise write a handler that does not compile). A path into another
+crate is taken as written. The answers are identical either way; only where the body is built
+differs. `make flow` still writes its own `error_body` in its handler.
 
 Needs `axum` 0.7, `backbone-core`, `async-trait`, `serde`, `serde_json`, `tracing` and `uuid`; the
 tests need `tower` with its `util` feature.
