@@ -55,6 +55,15 @@ fn scaffolds() -> Vec<MakeAction> {
             name: s("reward"),
             module: None,
             event: s("order_placed"),
+            once_by: None,
+            delivery_error: None,
+        },
+        MakeAction::Consumer {
+            name: s("payout"),
+            module: None,
+            event: s("order_placed"),
+            once_by: Some(s("uq_payouts_order_payee")),
+            delivery_error: None,
         },
         MakeAction::Handler {
             name: s("banner"),
@@ -99,6 +108,11 @@ fn sample(kind: Kind) -> &'static str {
         Kind::Migration => "",
     }
 }
+
+/// The natural-key consumer (`make consumer --once-by`) and its adapter, which carry the same marks
+/// by other means: the shared `DeliveryError`, and a stated key where the inbox claim would be.
+const KEYED_CONSUMER: &str = "src/application/services/payout_consumer.rs";
+const KEYED_STORE: &str = "src/infrastructure/persistence/payout_consumer_store.rs";
 
 /// Every scaffold rendered into memory, once for the run. Migrations are stamped a second apart so
 /// each keeps its own name.
@@ -324,6 +338,26 @@ fn the_retry_rejected_mark() {
 }
 
 #[test]
+fn the_shared_delivery_error_stands_in_for_the_consumers_own_error() {
+    // The natural-key consumer has no error enum of its own: it answers the crate's DeliveryError.
+    let text = read(KEYED_CONSUMER);
+    assert!(!text.contains("Retry("), "an error type of its own");
+    assert_eq!(missing(KEYED_CONSUMER, &text, &[]), Vec::<Mark>::new());
+    // Without the import the consumer answers nothing the relay can tell apart.
+    let without = swap(&text, "DeliveryError", "Outcome");
+    assert!(missing(KEYED_CONSUMER, &without, &[]).contains(&Mark::RetryRejected));
+    // Naming the type in prose is not answering with it.
+    let in_prose = format!(
+        "//! Answers DeliveryError.\n{}",
+        text.lines()
+            .filter(|l| !l.trim_start().starts_with("use "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+    assert!(missing(KEYED_CONSUMER, &in_prose, &[]).contains(&Mark::RetryRejected));
+}
+
+#[test]
 fn the_edge_inputs_mark() {
     for kind in [
         Kind::FlowService,
@@ -383,6 +417,21 @@ fn the_inbox_claim_mark() {
         missing(path, &swap(&read(path), "inbox::once(", "claim_once("), &[])
             .contains(&Mark::InboxClaim)
     );
+}
+
+#[test]
+fn a_stated_natural_key_stands_in_for_the_inbox_claim() {
+    let text = read(KEYED_STORE);
+    assert!(!text.contains("inbox::once("), "the variant claims nothing");
+    assert_eq!(missing(KEYED_STORE, &text, &[]), Vec::<Mark>::new());
+    // No claim and no key: the effect has nothing that makes it once-only.
+    let no_key = lines_without(&text, |l| l.contains("const ONCE_BY"));
+    assert!(missing(KEYED_STORE, &no_key, &[]).contains(&Mark::InboxClaim));
+    // A key that states nothing, or one only mentioned in a comment, does not count.
+    let empty = swap(&text, "uq_payouts_order_payee", "");
+    assert!(missing(KEYED_STORE, &empty, &[]).contains(&Mark::InboxClaim));
+    let commented = swap(&text, "pub const ONCE_BY", "// pub const ONCE_BY");
+    assert!(missing(KEYED_STORE, &commented, &[]).contains(&Mark::InboxClaim));
 }
 
 #[test]

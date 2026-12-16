@@ -223,13 +223,16 @@ pub fn rust_marks(rules: &Rules, kind: Kind, path: &str, text: &str, tree: &dyn 
                 && rules.error_impl.is_match(&code)
         }
         Mark::RetryRejected => {
-            rules.own_error.is_match(&code)
+            (rules.own_error.is_match(&code)
                 && rules.retry.is_match(&code)
-                && rules.rejected.is_match(&code)
+                && rules.rejected.is_match(&code))
+                || rules.delivery_error.is_match(&code)
         }
         Mark::EdgeInputs => !rules.edge.is_match(&code),
         Mark::GuardedRoutes => guarded_routes(rules, text, &code),
-        Mark::InboxClaim => rules.inbox.is_match(&code),
+        Mark::InboxClaim => {
+            rules.inbox.is_match(&code) || rules.once_by.is_match(&blank_comments(text))
+        }
         Mark::Fenced => !queries_bare_pool(rules, text, &code),
         Mark::DownFile | Mark::RlsSet | Mark::RlsApplies => true,
     };

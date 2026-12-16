@@ -123,7 +123,20 @@ const PATTERNS: &[Pattern] = &[
         Pattern {
             slug: "consumer",
             intro: intro!("consumer"),
-            examples: &[one("consumer commission --event CartCheckedOut")],
+            examples: &[
+                Example {
+                    title: "Claiming the event in the inbox",
+                    command: "consumer commission --event CartCheckedOut",
+                },
+                Example {
+                    title: "Once-only by the effect's own natural key (session-scoped tenancy)",
+                    command: "consumer commission --event CartCheckedOut --once-by uq_commissions_cart_payee",
+                },
+                Example {
+                    title: "The same, answering with the crate's own DeliveryError",
+                    command: "consumer payout --event CartCheckedOut --once-by uq_payouts_cart_payee --delivery-error crate::presentation::messaging",
+                },
+            ],
         },
         Pattern {
             slug: "migration",
@@ -196,6 +209,10 @@ const FIXTURE: &[(&str, &str)] = &[
     (
         "src/shared/error_response.rs",
         "//! The error body every JSON handler answers with, kept in one place.\n",
+    ),
+    (
+        "src/presentation/messaging/mod.rs",
+        "//! The consumers' outcome type, kept in one place.\n",
     ),
     (
         "src/application/service/order_service.rs",

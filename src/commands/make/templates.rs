@@ -43,6 +43,19 @@ pub(crate) const CONSUMER_TESTS: Template =
     template!("consumer/{{CONSUMER_NAME_SNAKE}}_consumer_tests.rs");
 pub(crate) const CONSUMER_STORE: Template =
     template!("consumer/{{CONSUMER_NAME_SNAKE}}_consumer_store.rs");
+pub(crate) const CONSUMER_NK: Template =
+    template!("consumer/natural_key/{{CONSUMER_NAME_SNAKE}}_consumer.rs");
+pub(crate) const CONSUMER_NK_TESTS: Template =
+    template!("consumer/natural_key/{{CONSUMER_NAME_SNAKE}}_consumer_tests.rs");
+pub(crate) const CONSUMER_NK_STORE: Template =
+    template!("consumer/natural_key/{{CONSUMER_NAME_SNAKE}}_consumer_store.rs");
+pub(crate) const CONSUMER_NK_STORE_TESTS: Template =
+    template!("consumer/natural_key/{{CONSUMER_NAME_SNAKE}}_consumer_store_tests.rs");
+pub(crate) const DELIVERY_ERROR: Template = template!("consumer/natural_key/delivery_error.rs");
+pub(crate) const DELIVERY_ERROR_TESTS: Template =
+    template!("consumer/natural_key/delivery_error_tests.rs");
+pub(crate) const DELIVERY_ERROR_EDGE: Template =
+    template!("consumer/natural_key/delivery_error_edge.rs");
 pub(crate) const FLOW_DOMAIN: Template = template!("flow/{{FLOW_NAME_SNAKE}}.rs");
 pub(crate) const FLOW_DOMAIN_TESTS: Template = template!("flow/{{FLOW_NAME_SNAKE}}_tests.rs");
 pub(crate) const FLOW_PORT: Template = template!("flow/{{FLOW_NAME_SNAKE}}_repository.rs");
@@ -122,6 +135,13 @@ pub fn all() -> &'static [Template] {
         CONSUMER,
         CONSUMER_TESTS,
         CONSUMER_STORE,
+        CONSUMER_NK,
+        CONSUMER_NK_TESTS,
+        CONSUMER_NK_STORE,
+        CONSUMER_NK_STORE_TESTS,
+        DELIVERY_ERROR,
+        DELIVERY_ERROR_TESTS,
+        DELIVERY_ERROR_EDGE,
         FLOW_DOMAIN,
         FLOW_DOMAIN_TESTS,
         FLOW_PORT,

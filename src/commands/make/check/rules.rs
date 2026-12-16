@@ -26,6 +26,10 @@ pub struct Rules {
     pub route: Regex,
     pub guarded_call: Regex,
     pub inbox: Regex,
+    /// `const ONCE_BY: &str = "<key>"`: the natural key that stands in for the inbox claim.
+    pub once_by: Regex,
+    /// A `use` of the crate's shared `DeliveryError`, the answer a natural-key consumer gives.
+    pub delivery_error: Regex,
     pub bare_pool: Regex,
     pub parse_self: Regex,
     pub trait_decl: Regex,
@@ -79,6 +83,10 @@ impl Rules {
             route: Regex::new(r"\.\s*route\s*\(")?,
             guarded_call: Regex::new(r"\bguarded\s*\(|\b\w*routes_guarded\s*\(")?,
             inbox: Regex::new(r"\binbox\s*::\s*once\s*\(")?,
+            once_by: Regex::new(
+                r#"(?m)^\s*(?:pub(?:\s*\([^)]*\))?\s+)?const\s+ONCE_BY\s*:\s*&\s*(?:'static\s+)?str\s*=\s*"\s*[^"\s][^"]{2,}""#,
+            )?,
+            delivery_error: Regex::new(r"\buse\s+[^;]*\bDeliveryError\b")?,
             bare_pool: Regex::new(
                 r"\.\s*(?:fetch_one|fetch_all|fetch_optional|fetch|execute)\s*\(\s*&\s*\*?\s*(?:self\s*\.\s*)?pool\b",
             )?,

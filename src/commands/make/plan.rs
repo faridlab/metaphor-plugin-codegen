@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::layout::Layout;
 use super::names::Names;
 use super::templates::{self, render, Template};
-use super::{error_helper, extension, hook_rule, permissions, shapes, MakeAction};
+use super::{error_helper, extension, hook_rule, once_by, permissions, shapes, MakeAction};
 
 /// One file a `make` command creates.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,7 +126,19 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
                 when,
             },
         ),
-        MakeAction::Consumer { name, event, .. } => shapes::plan_consumer(name, event, layout),
+        MakeAction::Consumer {
+            name,
+            event,
+            once_by,
+            delivery_error,
+            ..
+        } => shapes::plan_consumer(
+            name,
+            event,
+            once_by.as_deref(),
+            delivery_error.as_deref(),
+            layout,
+        ),
         MakeAction::Flow {
             name, entity, verb, ..
         } => shapes::plan_flow(name, entity, verb, layout),
@@ -551,26 +563,63 @@ pub fn follow_up(action: &MakeAction, layout: &Layout) -> Vec<String> {
                 vec![grant_step(layout, &n.snake, actions)]
             },
         ),
-        MakeAction::Consumer { name, event, .. } => {
-            let (Ok(n), Ok(e)) = (Names::parse(name), Names::parse(event)) else {
-                return Vec::new();
-            };
-            vec![
-                format!(
-                    "write the effect in {snake}_consumer_store.rs (until then every delivery is rejected and marked dead, never dropped)",
-                    snake = n.snake
-                ),
-                format!(
-                    "call `{snake}_consumer(pool).handle(&event)` from the relay's publish closure, with the {event} rebuilt from the delivered record, and return its error as `OutboxError::from(error)`: Retry keeps the row pending, Rejected marks it dead",
-                    snake = n.snake,
-                    event = e.pascal
-                ),
-                "run `backbone_outbox::outbox::migrate` for the schema INBOX_SCHEMA names, so inbox_consumed exists".to_string(),
-            ]
-        }
+        MakeAction::Consumer {
+            name,
+            event,
+            once_by,
+            delivery_error,
+            ..
+        } => consumer_follow_up(name, event, once_by.as_deref(), delivery_error.as_deref(), layout),
         MakeAction::Migration { rls, .. } => migration_follow_up(layout.root(), rls.is_some()),
         _ => Vec::new(),
     }
+}
+
+/// After a consumer: the effect to write, the relay to wire, and what the delivery's table needs.
+fn consumer_follow_up(
+    name: &str,
+    event: &str,
+    once_by: Option<&str>,
+    delivery_error: Option<&str>,
+    layout: &Layout,
+) -> Vec<String> {
+    let (Ok(n), Ok(e)) = (Names::parse(name), Names::parse(event)) else {
+        return Vec::new();
+    };
+    let Some(key) = once_by else {
+        return vec![
+            format!(
+                "write the effect in {snake}_consumer_store.rs (until then every delivery is rejected and marked dead, never dropped)",
+                snake = n.snake
+            ),
+            format!(
+                "call `{snake}_consumer(pool).handle(&event)` from the relay's publish closure, with the {event} rebuilt from the delivered record, and return its error as `OutboxError::from(error)`: Retry keeps the row pending, Rejected marks it dead",
+                snake = n.snake,
+                event = e.pascal
+            ),
+            "run `backbone_outbox::outbox::migrate` for the schema INBOX_SCHEMA names, so inbox_consumed exists".to_string(),
+        ];
+    };
+    let mut steps = vec![
+        format!(
+            "write the effect in {snake}_consumer_store.rs as ONE statement that inserts all or none of it under the key {key} and does nothing when the key is there (until then every delivery is rejected and marked dead, never dropped); make sure the table carries that unique key, in a migration if it does not",
+            snake = n.snake
+        ),
+        format!(
+            "call `{snake}_consumer(pool).handle(&event)` from the relay's publish closure, with the {event} rebuilt from the delivered record, and return its error as `OutboxError::from(error)`: Retry keeps the row pending, Rejected marks it dead; with several consumers on one row, answer through `settle` so any retry keeps the row pending",
+            snake = n.snake,
+            event = e.pascal
+        ),
+        "bind the org scope on the session the statement runs on (or call a security-definer function that holds the fence), for a table behind row-level security".to_string(),
+    ];
+    let written = once_by::outcome(layout.root(), delivery_error)
+        .is_ok_and(|outcome| outcome == once_by::Outcome::Generated);
+    if written {
+        steps.push(
+            "delivery_error.rs is the crate's one DeliveryError: a second consumer of this kind uses it as it is, and a crate that already has one names its module with `--delivery-error` (or `delivery_error:` in metaphor.codegen.yaml) instead".to_string(),
+        );
+    }
+    steps
 }
 
 /// After a migration: regenerate the manifest the repository keeps of its up files, and, for a

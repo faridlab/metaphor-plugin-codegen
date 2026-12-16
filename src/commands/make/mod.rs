@@ -21,6 +21,7 @@ mod extension;
 mod hook_rule;
 mod layout;
 mod names;
+mod once_by;
 mod patterns;
 mod permissions;
 mod plan;
@@ -220,7 +221,8 @@ pub enum MakeAction {
         declarations: bool,
     },
 
-    /// Create an idempotent event consumer: the inbox claim and the effect in one transaction
+    /// Create an idempotent event consumer: the inbox claim and the effect in one transaction, or with
+    /// `--once-by` the effect alone, once-only by its natural key
     #[command(name = "consumer")]
     Consumer {
         /// Consumer name (e.g., `commission`)
@@ -233,6 +235,19 @@ pub enum MakeAction {
         /// The event it consumes (e.g., `order_placed`), made by `make event`
         #[arg(short, long)]
         event: String,
+
+        /// Write no inbox claim: the effect is once-only by this natural key (the unique
+        /// constraint or columns that make a repeat write nothing, e.g.
+        /// `uq_commissions_order_payee`). For a service that binds its tenancy scope per database
+        /// session, where a claim and the effect cannot share a transaction
+        #[arg(long, value_name = "KEY")]
+        once_by: Option<String>,
+
+        /// With `--once-by`: answer the relay with the `DeliveryError` that this module already
+        /// holds (e.g., `crate::presentation::messaging`) instead of writing one; defaults to the
+        /// `delivery_error:` key of `metaphor.codegen.yaml`
+        #[arg(long, value_name = "MODULE_PATH", requires = "once_by")]
+        delivery_error: Option<String>,
     },
 
     /// Judge the files a branch adds against the marks of the scaffold that writes their kind
