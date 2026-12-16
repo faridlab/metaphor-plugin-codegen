@@ -770,6 +770,63 @@ The output is deterministic (fixed sample names, a fixed time for migrations, a 
 crate for the commands that read the disk), so `--check` is exact. Wire it where the repository
 runs its per-change checks.
 
+## make snippets
+
+Editor snippets for the small fragments `make` does not write: a piece of a file that exists already.
+`make` writes whole files; a new refusal variant, one more rule in a hook file or one more guarded
+route is a few lines inside one. `make snippets` renders those fragments as a VS Code
+`metaphor.code-snippets` file. Each fragment is cut from the same template file `make` renders, so a
+snippet cannot teach something the scaffold no longer writes; when a template changes, the snippet
+changes with it, and a snippet whose lines have moved out of its template fails the command instead
+of going stale.
+
+| Argument | Required | Default | Description |
+|----------|:--------:|---------|-------------|
+| `--out` | One of `--out` or `--vscode` | -- | The folder `metaphor.code-snippets` is written to (or compared with, under `--check`) |
+| `--vscode` | One of `--out` or `--vscode` | `false` | Use the `.vscode` folder of the crate in the current directory, which VS Code reads for the workspace. Nothing is written into a crate unless this flag is given |
+| `--check` | No | `false` | Render in memory and exit non-zero when the file is missing or differs from a fresh render |
+| `--force` | No | `false` | Replace a snippets file that holds snippets this command did not write |
+
+```bash
+metaphor-codegen make snippets --vscode                              # the crate's .vscode/metaphor.code-snippets
+metaphor-codegen make snippets --out <VS Code user snippets folder>  # for every project
+metaphor-codegen make snippets --vscode --check                      # fail when the file is out of date
+```
+
+A file that is there already is replaced only when this command wrote it (every snippet's prefix
+starts with `mk_`, and the file is plain JSON). A file with a snippet of your own in it, or one with
+comments, is left as it is and the command says so; move your snippets to another file, or pass
+`--force` to replace it. Re-running with nothing changed writes nothing.
+
+### The snippets
+
+Type the prefix in a Rust or YAML file and accept it; Tab moves through the tab stops, and a word that
+repeats (a variant name, a file name) is filled in everywhere at once. The list is short on purpose:
+each is a fragment the scaffolds write in every file of their kind, so people who write by hand type
+it over and over, and none covers a whole file (that is `make`'s job).
+
+| Prefix | Language | Writes | Where it goes |
+|--------|----------|--------|---------------|
+| `mk_refusal_variant` | Rust | A variant of a refusal enum with its doc line | The enum of a `*_refusal.rs` file; then its arms and its `ALL` entry |
+| `mk_refusal_arm` | Rust | `Self::Variant => "text",` | `code()` (the stable code) and `message()` of the same file |
+| `mk_hook_rule` | YAML | One rule: id, name, entity, `when` (a choice), assert, error code, `enforced_by`, justification | The `rules:` list of a `schema/hooks/*.hook.yaml` file |
+| `mk_sibling_tests` | Rust | `#[cfg(test)] #[path = "<name>_tests.rs"] mod tests;` | The end of a source file whose tests live beside it |
+| `mk_test_code` | Rust | A test that pins one refusal's stable code | A `*_tests.rs` file |
+| `mk_ext_declaration` | Rust | `pub mod <file>;` and `pub use <file>::<Type>;` | A folder's `mod.ext.rs`, so the hand-written file is compiled |
+| `mk_guarded_route` | Rust | One `.route(` wrapped in `guarded(...)`, the method as a choice | `routes()` of a handler; grant the permission it names to a role |
+| `mk_once_by` | Rust | The documented `pub const ONCE_BY` of a natural-key consumer | The adapter file of a consumer made with `--once-by`; `make check` reads it |
+| `mk_error_answer` | Rust | The block that answers through `error_response` and `error_response_with` | The refusal mapping of a handler, in a crate with a shared error helper |
+
+The placeholder prose in `mk_hook_rule` (the assert sentence, the `enforced_by` pointer and the
+justification) is the template's own, and has to be replaced: a rule whose `enforced_by` names no
+function counts as not enforced. Likewise `mk_guarded_route` names a permission, and `schema doctor`
+fails a route that guards with one the schema does not declare.
+
+The placeholders of the templates (`{{NAME}}`) are tab stops (`${1:Name}`), the first value of a
+choice is the default, and the snippets name no product. Run `make patterns` for whole-file pages.
+
+---
+
 ---
 
 ## `make check`: new files carry their scaffold's marks

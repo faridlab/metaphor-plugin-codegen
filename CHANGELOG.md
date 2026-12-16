@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-17
+
+### Added
+
+- `make snippets (--out <dir> | --vscode) [--check] [--force]`: VS Code editor snippets for the small
+  fragments inside a file that `make` does not write, rendered from the same template files `make`
+  renders. It writes `metaphor.code-snippets` (`mk_`-prefixed snippets for a refusal variant and its
+  arm, a hook rule, the sibling-tests declaration, a test that pins an error code, an extension
+  declaration, a guarded route, a consumer's `ONCE_BY` natural key, and answering through the shared
+  error helper). A fragment is a run of lines of a template, and its `{{PLACEHOLDER}}`s and sample
+  words become tab stops and choices; a template that loses a fragment or one of its words fails the
+  command instead of leaving a stale snippet. `--check` fails when the file is missing or differs
+  from a fresh render.
+- Safe to install: nothing is written into a crate unless `--vscode` is given (the crate's
+  `.vscode` folder), and a snippets file with snippets this command did not write, or with comments,
+  is never replaced unless `--force` is given.
+- The patterns index that `make patterns` renders points to `make snippets`.
+
 ## [0.10.0] - 2026-12-17
 
 ### Added

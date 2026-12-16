@@ -124,6 +124,10 @@ fn each_page_shows_its_command_its_files_and_the_intro() -> TestResult {
     for pattern in all_patterns() {
         assert!(index.contains(&format!("({}.md)", pattern.slug)));
     }
+    assert!(
+        index.contains("`make snippets --out <dir>`"),
+        "the index points to the editor snippets"
+    );
     Ok(())
 }
 
