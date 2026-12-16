@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
+### Added
+
+- After its steps, `make` prints `example <path> (<kind>): <why>` for each worked example the crate files
+  for the command: the rows of `docs/patterns/examples.md` (or the page a top-level `pattern_examples:` key
+  in `metaphor.codegen.yaml` names) whose `Start from` cell names `` `metaphor make <command>` `` and whose
+  `Example` cell opens with a backticked path. A crate with no page prints nothing. See "Worked examples"
+  in `docs/commands-make.md`.
+
 ## [0.6.0] - 2026-12-16
 
 ### Added

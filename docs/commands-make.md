@@ -85,6 +85,31 @@ file. Paths the list already covers by a glob (a `src/**/*_tests.rs` entry cover
 not added again. A crate without the manifest or without the list is left alone. An inline list
 (`user_owned: [...]`) is not edited: `make` prints the entries to add.
 
+### Worked examples
+
+A scaffold shows the shape; a real file of the crate shows it filled in. After its steps, `make`
+prints `example <path> (<kind>): <why>` for each worked example the crate files for the command, so
+the next thing to read is a file that already passes review. The examples come from a Markdown page:
+`docs/patterns/examples.md`, or the path a top-level `pattern_examples:` key in
+`metaphor.codegen.yaml` names, relative to the crate root. A crate with no page prints nothing.
+
+The page holds a table whose header names `Kind`, `Start from` and `Example` columns, and optionally
+one starting with `Why`:
+
+```markdown
+| Kind | Start from | Example | Why this one |
+|---|---|---|---|
+| refusal | `metaphor make refusal <name>` | `src/domain/entities/order_refusal.rs` | a stable code per variant |
+| repository_port | `metaphor make repository <Entity>` | `src/domain/repositories/order_repository.rs` | the trait in domain words |
+| consumer | `metaphor make consumer <name> --event <E>` | none yet: no consumer is idempotent yet | |
+```
+
+A row belongs to a command when its `Start from` cell names `` `metaphor make <command>`` (a whole
+word: `spec` is not `state-spec-support`), and one command may own several rows (`repository` names
+the port and the adapter). Its example is the backticked path that opens the `Example` cell, a `#`
+anchor kept; a cell that opens with words (`none yet: ...`) names none. `make` only reads the page:
+keeping each listed file real and passing is the crate's own check.
+
 ### What the templates guarantee
 
 Every template is checked by `tests/template_conformance.rs`, so what `make` writes cannot teach a
