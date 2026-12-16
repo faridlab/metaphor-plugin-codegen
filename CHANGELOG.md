@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-16
+
+### Added
+
+- `make check`: the files a branch adds (against the merge base with `--base`, default
+  `origin/main`) must carry the marks of the scaffold that writes their kind: flow services,
+  consumers and their stores, handlers, repository adapters, refusals, value objects, domain
+  services, aggregates and migrations (sibling tests, typed errors with codes, the clock and ids
+  passed in, guarded routes, fenced queries, a down file and forced row-level security). A file
+  departs only with `// scaffold-departure: <why>` at its top, listed on every run. `--files` takes
+  a gate's hand/generated list, `--paths` names the files, `--history <days>` replays past merges,
+  `--examples` judges the crate's worked examples page (`--extra-kind` adds a kind it must list),
+  and `--see` sets the page every `fix:` / `see:` pair names. Exit status 0, 1 (a mark missing) or
+  2 (could not run). `tests/make_check.rs` renders every template in-process and proves each
+  rendered file passes and a twin without each mark fails, so the check and the templates cannot
+  drift. See "`make check`" in `docs/commands-make.md`.
+
 ## [0.7.0] - 2026-12-16
 
 ### Added

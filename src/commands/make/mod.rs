@@ -12,7 +12,9 @@
 //!   domain building blocks
 //! - `make migration` creates a migration with its up and down files
 //! - `make test` points to the test generator in the dev plugin
+//! - `make check` judges the files a branch adds against the marks of their scaffold
 
+pub mod check;
 mod examples;
 mod extension;
 mod hook_rule;
@@ -226,6 +228,16 @@ pub enum MakeAction {
         event: String,
     },
 
+    /// Judge the files a branch adds against the marks of the scaffold that writes their kind
+    ///
+    /// Run `metaphor make check --help` for the options and the table of kinds and marks.
+    #[command(name = "check", disable_help_flag = true)]
+    Check {
+        /// The options of the check, read by its own parser
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true, num_args = 0..)]
+        args: Vec<String>,
+    },
+
     /// Render one Markdown page per make command (the pattern library), or check the pages
     #[command(name = "patterns")]
     Patterns {
@@ -366,6 +378,7 @@ impl MakeAction {
             MakeAction::Ext { .. } => "ext",
             MakeAction::Consumer { .. } => "consumer",
             MakeAction::Patterns { .. } => "patterns",
+            MakeAction::Check { .. } => "check",
             MakeAction::Aggregate { .. } => "aggregate",
             MakeAction::Service { .. } => "service",
             MakeAction::Event { .. } => "event",
@@ -380,7 +393,9 @@ impl MakeAction {
     /// The `--module` the command was given, if it has one.
     fn module(&self) -> Option<&str> {
         match self {
-            MakeAction::Module { .. } | MakeAction::Patterns { .. } => None,
+            MakeAction::Module { .. } | MakeAction::Patterns { .. } | MakeAction::Check { .. } => {
+                None
+            }
             MakeAction::Entity { module, .. }
             | MakeAction::Command { module, .. }
             | MakeAction::Query { module, .. }
@@ -423,6 +438,10 @@ pub async fn run(cwd: &Path, action: &MakeAction) -> Result<()> {
     match action {
         MakeAction::Module { name, description } => make_module(name, description.as_deref()).await,
         MakeAction::Patterns { out, check } => patterns::run(out, *check),
+        MakeAction::Check { args } => match check::run(cwd, args, &mut check::Console) {
+            0 => Ok(()),
+            status => Err(check::CheckFailed(status).into()),
+        },
         MakeAction::Entity { name, module, .. } => {
             print_entity_guidance(name, module.as_deref());
             Ok(())

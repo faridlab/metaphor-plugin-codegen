@@ -6,10 +6,11 @@
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use colored::*;
+use std::process::ExitCode;
 
 use metaphor_codegen::commands::{
     apps::AppsArgs,
-    make::MakeAction,
+    make::{check::CheckFailed, MakeAction},
     migration::MigrationAction,
     module::ModuleAction,
     proto::ProtoAction,
@@ -260,7 +261,7 @@ impl From<&CliMigrationAction> for MigrationAction {
 }
 
 #[tokio::main]
-async fn main() -> Result<()> {
+async fn main() -> Result<ExitCode> {
     // Load .env from CWD (and walk up to find one) so users don't have to
     // `source .env` before every run. Silent if no .env is found.
     let _ = dotenvy::dotenv();
@@ -271,10 +272,13 @@ async fn main() -> Result<()> {
         std::env::set_var("RUST_LOG", "debug");
     }
 
-    println!("{}", "⚡ Metaphor Codegen".bright_green().bold());
-    println!();
+    // `make check` is read by scripts: its output is only what it found.
+    if !matches!(cli.command, Command::Make(MakeAction::Check { .. })) {
+        println!("{}", "⚡ Metaphor Codegen".bright_green().bold());
+        println!();
+    }
 
-    match &cli.command {
+    let result = match &cli.command {
         Command::Make(action) => metaphor_codegen::commands::make::handle_command(action).await,
         Command::Module { action } => {
             let module_action = ModuleAction::from(action);
@@ -288,5 +292,13 @@ async fn main() -> Result<()> {
         }
         Command::Seed { action } => metaphor_codegen::commands::seed::handle_command(action).await,
         Command::Routes(args) => metaphor_codegen::commands::routes::handle_command(args).await,
+    };
+    // A failed `make check` has printed its findings; it exits with its own status (1 or 2).
+    match result {
+        Ok(()) => Ok(ExitCode::SUCCESS),
+        Err(e) => match e.downcast_ref::<CheckFailed>() {
+            Some(CheckFailed(status)) => Ok(ExitCode::from(*status)),
+            None => Err(e),
+        },
     }
 }

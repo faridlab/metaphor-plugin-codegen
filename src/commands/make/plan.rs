@@ -91,7 +91,8 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         MakeAction::Module { .. }
         | MakeAction::Entity { .. }
         | MakeAction::Test { .. }
-        | MakeAction::Patterns { .. } => Ok(Vec::new()),
+        | MakeAction::Patterns { .. }
+        | MakeAction::Check { .. } => Ok(Vec::new()),
         MakeAction::Command { name, entity, .. } => plan_command(name, entity, layout),
         MakeAction::Query { name, entity, .. } => plan_query(name, entity, layout),
         MakeAction::Repository { name, database, .. } => plan_repository(name, database, layout),
