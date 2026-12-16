@@ -110,7 +110,9 @@ impl Kind {
     pub fn command(self) -> &'static str {
         match self {
             Kind::FlowService => "metaphor make flow <name> --entity <E> --verb <v>",
-            Kind::Consumer | Kind::ConsumerStore => "metaphor make consumer <name> --event <E>",
+            Kind::Consumer | Kind::ConsumerStore => {
+                "metaphor make consumer <name> --event <E> [--once-by <natural key>]"
+            }
             Kind::Handler => "metaphor make handler <name>",
             Kind::RepositoryAdapter => "metaphor make repository <Entity>",
             Kind::Refusal => "metaphor make refusal <name>",
@@ -165,10 +167,10 @@ impl Mark {
             Mark::Tests => "declare `#[cfg(test)] #[path = \"<stem>_tests.rs\"] mod tests;` and add that sibling file",
             Mark::TypedError => "declare the file's own error enum (`<Name>Error` / `<Name>Refusal`), never anyhow",
             Mark::RefusalCodes => "an error/refusal enum with `fn code(self) -> &'static str` and an Error impl",
-            Mark::RetryRejected => "the consumer's error has `Retry` and `Rejected`, so the relay can tell them apart",
+            Mark::RetryRejected => "the consumer's error has `Retry` and `Rejected` (its own enum, or the shared `DeliveryError`), so the relay can tell them apart",
             Mark::EdgeInputs => "take `now` and new ids as arguments; the edge reads the clock and mints ids",
             Mark::GuardedRoutes => "wrap the handler in `guarded(.., \"<resource>:<action>\")`, or `// unguarded: <why>`",
-            Mark::InboxClaim => "claim the event with `inbox::once(` on the delivery's transaction",
+            Mark::InboxClaim => "claim the event with `inbox::once(` on the delivery's transaction, or state the natural key with `const ONCE_BY`",
             Mark::Fenced => "query through the fence helpers (`fetch_optional_row_scoped` and kin), never the bare pool",
             Mark::DownFile => "add the `<stem>.down.sql` that undoes the migration",
             Mark::RlsSet => "ENABLE + FORCE row-level security, a policy with USING and WITH CHECK, and drop it in down",
@@ -244,7 +246,10 @@ fn mark_fix(mark: Mark) -> &'static str {
         Mark::GuardedRoutes => "wrap each handler in `guarded(.., \"<resource>:<action>\")`, or write \
             `// unguarded: <why, 15 characters at least>` on or above the `.route(`",
         Mark::InboxClaim => {
-            "claim the event with `inbox::once(` on the delivery's transaction, before the effect runs"
+            "claim the event with `inbox::once(` on the delivery's transaction, before the effect runs; \
+            where the tenancy scope is bound per session so a claim cannot share the effect's \
+            transaction, write the consumer with `--once-by <natural key>`, which states the key in \
+            `const ONCE_BY`"
         }
         Mark::Fenced => "run every query through the fence helpers (`fetch_optional_row_scoped`, \
             `bind_org_scope_on`, `with_org_request_scope*`) instead of the bare pool",
@@ -289,12 +294,16 @@ by its path and shape into a kind the scaffold writes, and must carry that kind'
                   match on (`<Name>Error`, `<Name>Refusal`, `RepoResult`), its own or a shared one
   refusal_codes   an `enum <Name>Refusal` / `enum <Name>Error` with `fn code(self) -> &'static str`
                   (the stable code on the wire) and an `Error` impl; no `anyhow`
-  retry_rejected  the consumer's error tells the relay `Retry` (stays pending) from `Rejected` (dead)
+  retry_rejected  the consumer's error tells the relay `Retry` (stays pending) from `Rejected` (dead):
+                  its own `enum <Name>Error`, or the crate's shared `DeliveryError`
   edge_inputs     the clock and new ids come in as arguments: no `Utc::now()`, `Local::now()`,
                   `SystemTime::now()`, `Uuid::new_v4()`, `Uuid::now_v7()` or `Uuid::new_v7(` inside
   guarded_routes  every `.route(` wraps its handler in `guarded(..)` (or is a `*routes_guarded(` CRUD
                   mount), or says why it is open with `// unguarded: <why>` on or above it
-  inbox_claim     the delivery claims the event with `inbox::once(` in the effect's transaction
+  inbox_claim     the delivery claims the event with `inbox::once(` in the effect's transaction, or,
+                  for a service whose tenancy scope is bound per session, states the natural key
+                  that makes the effect once-only: `const ONCE_BY: &str = \"<key>\"` (make consumer
+                  --once-by)
   fenced          no query on the bare pool (`.fetch_one(&self.pool)` and kin): every query rides
                   the fence helpers (`*_scoped`, `bind_org_scope_on`, `with_org_request_scope*`).
                   A bare-pool query whose SQL only calls schema-qualified functions (a SECURITY

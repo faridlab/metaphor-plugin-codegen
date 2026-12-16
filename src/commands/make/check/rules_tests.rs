@@ -59,3 +59,36 @@ fn find_where_resumes_after_a_refused_match() {
     });
     assert_eq!(m.map(|m| m.start()), Some(4));
 }
+
+#[test]
+fn a_stated_natural_key_is_a_constant_with_a_key_in_it() {
+    let r = rules();
+    assert!(r
+        .once_by
+        .is_match("pub const ONCE_BY: &str = \"uq_commissions_order_payee\";"));
+    assert!(r
+        .once_by
+        .is_match("const ONCE_BY: &'static str = \"order id and payee id\";"));
+    for none in [
+        "pub const ONCE_BY: &str = \"\";",
+        "pub const ONCE_BY: &str = \"  \";",
+        "pub const ONCE_BY: &str = \"ab\";",
+        "pub const OTHER: &str = \"uq_commissions_order_payee\";",
+        "let ONCE_BY = \"uq_commissions_order_payee\";",
+    ] {
+        assert!(!r.once_by.is_match(none), "{none}");
+    }
+}
+
+#[test]
+fn the_shared_delivery_error_is_a_use_of_that_exact_name() {
+    let r = rules();
+    assert!(r
+        .delivery_error
+        .is_match("use crate::presentation::messaging::DeliveryError;"));
+    assert!(r
+        .delivery_error
+        .is_match("use crate::a::{DeliveryError, Other};"));
+    assert!(!r.delivery_error.is_match("use crate::a::MyDeliveryError;"));
+    assert!(!r.delivery_error.is_match("fn f() -> DeliveryError {}"));
+}

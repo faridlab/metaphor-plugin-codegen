@@ -451,17 +451,22 @@ declaration only when the extension exists, so `make` prints the step to run
 
 ## make consumer
 
-An idempotent event consumer: the inbox claim and the effect in one transaction, committed after.
+An idempotent event consumer. By default the inbox claim and the effect run in one transaction,
+committed after. With `--once-by`, for a service whose tenancy scope is bound per database session,
+the consumer claims nothing and is made once-only by the effect's own natural key.
 
 | Argument | Required | Default | Description |
 |----------|:--------:|---------|-------------|
 | `name` | Yes | -- | Consumer name (e.g., `commission`) |
 | `-m`, `--module` | No | current crate | Target `libs/modules/<name>` crate |
 | `-e`, `--event` | Yes | -- | The event it consumes (e.g., `OrderPlaced`), made by `make event` |
+| `--once-by` | No | none (the inbox claim) | The natural key that makes the effect once-only: the unique constraint, or the columns it covers (e.g., `uq_commissions_order_payee`) |
+| `--delivery-error` | No | `delivery_error:` in `metaphor.codegen.yaml`, else `make` writes one | With `--once-by`: module path that already holds the crate's `DeliveryError` (e.g., `crate::presentation::messaging`) |
 
 ```bash
 metaphor-codegen make event OrderPlaced --entity Order
 metaphor-codegen make consumer commission --event OrderPlaced
+metaphor-codegen make consumer commission --event OrderPlaced --once-by uq_commissions_order_payee
 ```
 
 **Writes:**
@@ -484,6 +489,59 @@ effect. The effect in the adapter is a function that rejects every delivery unti
 so an event is never claimed and dropped. `make` prints the remaining steps: write the effect, call
 the consumer from the relay's publish closure, and run `backbone_outbox::outbox::migrate` for the
 schema the adapter names. Needs `backbone-outbox`, `sqlx`, `async-trait`, `uuid` and `chrono`.
+
+### Session-scoped tenancy: `--once-by <natural key>`
+
+The inbox shape needs the claim and the effect in one transaction. A service that binds its org (or
+tenant) scope on the database **session**, not inside one transaction, cannot give it: the claim
+would commit apart from the effect, and a claim kept without its effect loses the event for good.
+Such a consumer is made once-only by the effect instead: ONE statement that writes all of the
+effect or none of it under a unique key, doing nothing when the key is there (an insert with
+`ON CONFLICT DO NOTHING`, or a security-definer function that does the same). A redelivery then
+writes nothing twice, and a half-written effect cannot exist.
+
+`--once-by` picks that shape and must state the key, so the claim is never skipped without saying
+what stands in for it. A value that states nothing (empty, `natural-key`, `todo`, `inbox`), spans
+lines, or holds a quote, backslash, backtick or brace is refused. It goes into the docs of both
+files and into `pub const ONCE_BY: &str` in the adapter, which `make check` reads as the mark that
+replaces the inbox claim.
+
+**Writes** (the first four are per consumer; the last three are shared by every consumer of the
+crate, written once and left alone when they exist):
+```
+src/application/services/
+  commission_consumer.rs        # CommissionConsumer and the CommissionEffect port: apply(&event) writes
+                                # once by the key and answers Handled (Applied or Duplicate)
+  commission_consumer_tests.rs  # on a fake table that holds the key: first delivery, redelivery, another
+                                # event for the same key, different keys, a retry, a rejection
+  delivery_error.rs             # DeliveryError (Retry or Rejected) and settle(): one answer for a row
+  delivery_error_tests.rs       #   handed to several consumers; any retry keeps the row pending
+src/infrastructure/persistence/
+  commission_consumer_store.rs  # the Postgres adapter: ONCE_BY, fault() sorting a database failure into
+                                # Retry or Rejected, and the effect (rejects every delivery until written)
+  commission_consumer_store_tests.rs
+  delivery_error_edge.rs        # From<DeliveryError> for OutboxError: Retry is Publish, Rejected is Exhausted
+```
+
+The consumer answers one outcome type for the whole crate. A crate that already has one names its
+module with `--delivery-error` (or, once for the crate, a top-level `delivery_error:` key of
+`metaphor.codegen.yaml`; the flag wins), and `make` then imports `DeliveryError` from it and writes
+no `delivery_error.rs` or `delivery_error_edge.rs`. The module must hold `DeliveryError`, an enum with
+`Retry(String)` and `Rejected(String)`, with the conversion to `OutboxError` the relay needs. A value
+that is not a module path, or a `crate::` path naming no module of the crate, is refused. The
+`--delivery-error` flag is only valid together with `--once-by`.
+
+`make` prints the remaining steps: write the effect as one statement under the key (and add the
+unique key to the table when it lacks one), call the consumer from the relay's publish closure and
+return its error as `OutboxError::from(error)`, answer through `settle` when several consumers share
+a row, and bind the org scope for a table behind row-level security. No inbox table is needed.
+Use the shape only when the effect can be one all-or-none statement under a unique key; an effect
+with side effects outside the database needs a claim that commits with it, and so the default shape
+in a service that can give it one.
+
+`make check` accepts the variant as it accepts the default: the consumer carries `retry_rejected`
+through the shared `DeliveryError` (a `use` of that name), and its adapter carries `inbox_claim`
+through a stated `const ONCE_BY: &str = "<key>"`. Neither passes by a name in prose or a comment.
 
 ---
 
@@ -722,7 +780,9 @@ the check is never touched. Each added hand-written file is sorted by its path a
 a `make` command writes, and must carry the marks that command's template carries: a sibling test
 file, a typed error with stable codes, the clock and new ids passed in, guarded routes, queries
 through the fence helpers, a down migration and forced row-level security. `--help` prints the full
-table of kinds, paths and marks.
+table of kinds, paths and marks. A consumer made with `make consumer --once-by` carries the marks of
+its own shape: the shared `DeliveryError` for `retry_rejected`, and a stated natural key in
+`const ONCE_BY` for `inbox_claim`.
 
 | Argument | Required | Default | Description |
 |----------|:--------:|---------|-------------|

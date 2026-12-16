@@ -13,15 +13,35 @@
 use anyhow::{bail, Result};
 use std::path::Path;
 
-/// The manifest key that names the helper module.
-pub const MANIFEST_KEY: &str = "error_helper:";
+/// A module path a command takes from a flag, or once for the crate from a top-level key of
+/// `metaphor.codegen.yaml`: the helper a handler answers through, the outcome type a consumer
+/// answers the relay with.
+pub(super) struct Setting {
+    /// The flag's spelling, for messages (`--error-helper`).
+    pub flag: &'static str,
+    /// The manifest key, without its colon (`error_helper`).
+    pub key: &'static str,
+    /// A module path of the right kind, to show when a value is not one.
+    pub example: &'static str,
+    /// What the named module must hold, for the message about a module the crate lacks.
+    pub holds: &'static str,
+}
 
-/// The module path the manifest's text names, if it names one.
+/// The shared error helper a handler answers through.
+pub(super) const HELPER: Setting = Setting {
+    flag: "--error-helper",
+    key: "error_helper",
+    example: "crate::shared::error_response",
+    holds: "error_response and error_response_with",
+};
+
+/// The module path a top-level `<key>:` line of the manifest names, if it names one.
 #[must_use]
-pub fn configured(manifest: &str) -> Option<String> {
+pub(super) fn configured_key(manifest: &str, key: &str) -> Option<String> {
+    let prefix = format!("{key}:");
     manifest
         .lines()
-        .find_map(|line| line.strip_prefix(MANIFEST_KEY))
+        .find_map(|line| line.strip_prefix(prefix.as_str()))
         .map(|value| value.split(" #").next().unwrap_or_default().trim())
         .map(|value| value.trim_matches(|c| c == '"' || c == '\''))
         .filter(|value| !value.is_empty())
@@ -53,28 +73,46 @@ fn is_module_path(path: &str) -> bool {
 /// Fails when the value is not a module path, or a `crate::` path names a module the crate does
 /// not have (a stale setting would otherwise write a handler that does not compile).
 pub fn resolve(root: &Path, flag: Option<&str>) -> Result<Option<String>> {
+    resolve_setting(root, flag, &HELPER)
+}
+
+/// The module `flag` names, else the one the crate's manifest names for `setting`, else none.
+///
+/// # Errors
+///
+/// Fails when the value is not a module path, or a `crate::` path names a module the crate does
+/// not have.
+pub(super) fn resolve_setting(
+    root: &Path,
+    flag: Option<&str>,
+    setting: &Setting,
+) -> Result<Option<String>> {
     let (value, source) = match flag {
-        Some(flag) => (Some(flag.trim().to_string()), "--error-helper"),
+        Some(flag) => (Some(flag.trim().to_string()), setting.flag.to_string()),
         None => (
             std::fs::read_to_string(root.join("metaphor.codegen.yaml"))
                 .ok()
-                .and_then(|manifest| configured(&manifest)),
-            "error_helper in metaphor.codegen.yaml",
+                .and_then(|manifest| configured_key(&manifest, setting.key)),
+            format!("{} in metaphor.codegen.yaml", setting.key),
         ),
     };
     let Some(path) = value else {
         return Ok(None);
     };
     if !is_module_path(&path) {
-        bail!("{source}: '{path}' is not a module path such as crate::shared::error_response");
+        bail!(
+            "{source}: '{path}' is not a module path such as {}",
+            setting.example
+        );
     }
     if let Some(inside) = path.strip_prefix("crate::") {
         let base = root.join("src").join(inside.replace("::", "/"));
         if !base.with_extension("rs").is_file() && !base.join("mod.rs").is_file() {
             bail!(
                 "{source}: {path} is not a module of this crate (no src/{rel}.rs or src/{rel}/mod.rs); \
-                 name the module that holds error_response and error_response_with",
-                rel = inside.replace("::", "/")
+                 name the module that holds {holds}",
+                rel = inside.replace("::", "/"),
+                holds = setting.holds
             );
         }
     }

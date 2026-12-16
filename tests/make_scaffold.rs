@@ -888,6 +888,8 @@ fn a_consumer_writes_the_service_and_the_adapter_and_names_the_event_module() ->
         name: "commission".to_string(),
         module: None,
         event: "OrderPlaced".to_string(),
+        once_by: None,
+        delivery_error: None,
     };
     let files = plan(&action, &Layout::new(dir.path()), now())?;
     assert_eq!(
@@ -913,6 +915,178 @@ fn a_consumer_writes_the_service_and_the_adapter_and_names_the_event_module() ->
     assert!(
         adapter.contains("self.tx.commit()"),
         "the commit comes after the effect"
+    );
+    Ok(())
+}
+
+fn keyed_consumer(name: &str, key: &str, delivery_error: Option<&str>) -> MakeAction {
+    MakeAction::Consumer {
+        name: name.to_string(),
+        module: None,
+        event: "OrderPlaced".to_string(),
+        once_by: Some(key.to_string()),
+        delivery_error: delivery_error.map(str::to_string),
+    }
+}
+
+#[test]
+fn a_natural_key_consumer_writes_no_claim_and_shares_one_delivery_error() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    let layout = Layout::new(dir.path());
+    let files = plan(
+        &keyed_consumer("commission", "uq_commissions_order_payee", None),
+        &layout,
+        now(),
+    )?;
+    assert_eq!(
+        paths(&files),
+        [
+            "src/application/services/commission_consumer.rs",
+            "src/application/services/commission_consumer_tests.rs",
+            "src/application/services/delivery_error.rs",
+            "src/application/services/delivery_error_tests.rs",
+            "src/infrastructure/persistence/commission_consumer_store.rs",
+            "src/infrastructure/persistence/commission_consumer_store_tests.rs",
+            "src/infrastructure/persistence/delivery_error_edge.rs",
+        ]
+    );
+    let adapter = &files
+        .iter()
+        .find(|f| f.path.ends_with("commission_consumer_store.rs"))
+        .ok_or("the adapter")?
+        .content;
+    assert!(adapter.contains("pub const ONCE_BY: &str = \"uq_commissions_order_payee\";"));
+    assert!(!adapter.contains("inbox::"), "no inbox claim");
+    assert!(
+        !adapter.contains("backbone_outbox"),
+        "the adapter needs no outbox crate"
+    );
+    let shared: Vec<bool> = files
+        .iter()
+        .filter(|f| f.path.to_string_lossy().contains("delivery_error"))
+        .map(|f| f.keep_existing)
+        .collect();
+    assert_eq!(
+        shared,
+        [true, true, true],
+        "written once, never overwritten"
+    );
+
+    // A second consumer of the kind shares the first one's DeliveryError instead of clashing.
+    write_all(dir.path(), &files)?;
+    let second = plan(
+        &keyed_consumer("payout", "uq_payouts_order_payee", None),
+        &layout,
+        now(),
+    )?;
+    let report = write_all(dir.path(), &second)?;
+    assert_eq!(
+        report.kept.len(),
+        3,
+        "the shared files were left alone: {:?}",
+        report.kept
+    );
+    Ok(())
+}
+
+#[test]
+fn a_natural_key_consumer_can_answer_with_a_delivery_error_the_crate_already_has() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    let layout = Layout::new(dir.path());
+    let named = keyed_consumer(
+        "commission",
+        "uq_x_order",
+        Some("crate::presentation::messaging"),
+    );
+    let missing = plan(&named, &layout, now())
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+    assert!(
+        missing.contains("is not a module of this crate"),
+        "{missing}"
+    );
+
+    fs::create_dir_all(dir.path().join("src/presentation/messaging"))?;
+    fs::write(dir.path().join("src/presentation/messaging/mod.rs"), "")?;
+    let files = plan(&named, &layout, now())?;
+    assert_eq!(
+        files.len(),
+        4,
+        "no second DeliveryError: {:?}",
+        paths(&files)
+    );
+    assert!(files
+        .iter()
+        .all(|f| !f.path.to_string_lossy().contains("delivery_error")));
+    let consumer = &files
+        .iter()
+        .find(|f| f.path.ends_with("commission_consumer.rs"))
+        .ok_or("the consumer")?
+        .content;
+    assert!(consumer.contains("use crate::presentation::messaging::DeliveryError;"));
+    Ok(())
+}
+
+#[test]
+fn a_natural_key_consumer_needs_a_key_that_states_something() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    let layout = Layout::new(dir.path());
+    for key in ["", "natural-key", "todo", "two\nlines"] {
+        assert!(
+            plan(&keyed_consumer("commission", key, None), &layout, now()).is_err(),
+            "{key:?}"
+        );
+    }
+    // The delivery error belongs to the variant: the inbox consumer has its own error type.
+    let stray = MakeAction::Consumer {
+        name: "commission".to_string(),
+        module: None,
+        event: "OrderPlaced".to_string(),
+        once_by: None,
+        delivery_error: Some("crate::presentation::messaging".to_string()),
+    };
+    assert!(plan(&stray, &layout, now()).is_err());
+    Ok(())
+}
+
+#[test]
+fn the_steps_after_a_natural_key_consumer_name_the_key_and_leave_out_the_inbox() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    crate_root(dir.path())?;
+    let layout = Layout::new(dir.path());
+    let steps = metaphor_codegen::commands::make::follow_up(
+        &keyed_consumer("commission", "uq_commissions_order_payee", None),
+        &layout,
+    )
+    .join("\n");
+    assert!(steps.contains("uq_commissions_order_payee"), "{steps}");
+    assert!(steps.contains("settle"), "{steps}");
+    assert!(
+        steps.contains("delivery_error.rs is the crate's one DeliveryError"),
+        "{steps}"
+    );
+    assert!(
+        !steps.contains("inbox_consumed"),
+        "no inbox table is needed: {steps}"
+    );
+    let inbox = metaphor_codegen::commands::make::follow_up(
+        &MakeAction::Consumer {
+            name: "commission".to_string(),
+            module: None,
+            event: "OrderPlaced".to_string(),
+            once_by: None,
+            delivery_error: None,
+        },
+        &layout,
+    )
+    .join("\n");
+    assert!(
+        inbox.contains("inbox_consumed"),
+        "the default still needs the inbox: {inbox}"
     );
     Ok(())
 }

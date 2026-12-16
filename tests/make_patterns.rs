@@ -159,3 +159,21 @@ fn check_passes_on_a_fresh_render_and_names_every_page_that_drifted() -> TestRes
     run_patterns(dir.path(), true)?;
     Ok(())
 }
+
+#[test]
+fn the_consumer_page_shows_both_shapes() -> TestResult {
+    let pages = render_pages()?;
+    let page = pages.get("consumer.md").ok_or("the consumer page")?;
+    // The inbox shape is still the first thing the page teaches.
+    assert!(page.contains("inbox::once(&mut *self.tx, INBOX_SCHEMA, CONSUMER, event_id)"));
+    // The natural-key shape: its command lines, its stated key, and the shared outcome.
+    assert!(page.contains("metaphor make consumer commission --event CartCheckedOut --once-by uq_commissions_cart_payee"));
+    assert!(page.contains("pub const ONCE_BY: &str = \"uq_commissions_cart_payee\";"));
+    assert!(page.contains("use crate::application::services::delivery_error::DeliveryError;"));
+    assert!(page.contains("use crate::presentation::messaging::DeliveryError;"));
+    assert!(
+        page.contains("Session-scoped tenancy"),
+        "the intro explains when to use it"
+    );
+    Ok(())
+}

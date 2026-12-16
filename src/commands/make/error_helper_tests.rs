@@ -12,20 +12,30 @@ fn crate_with_helper() -> Result<tempfile::TempDir, std::io::Error> {
 #[test]
 fn the_manifest_names_the_helper_with_or_without_quotes_and_a_comment() {
     assert_eq!(
-        configured("error_helper: crate::shared::error_response\n").as_deref(),
+        configured_key("error_helper: crate::shared::error_response\n", HELPER.key).as_deref(),
         Some("crate::shared::error_response")
     );
     assert_eq!(
-        configured("a: 1\nerror_helper: \"crate::shared::e\"  # one body\n").as_deref(),
+        configured_key(
+            "a: 1\nerror_helper: \"crate::shared::e\"  # one body\n",
+            HELPER.key
+        )
+        .as_deref(),
         Some("crate::shared::e")
     );
 }
 
 #[test]
 fn an_absent_or_empty_key_names_no_helper() {
-    assert_eq!(configured("user_owned:\n  - src/x.rs\n"), None);
-    assert_eq!(configured("error_helper:\n"), None);
-    assert_eq!(configured("  error_helper: crate::a::b\n"), None);
+    assert_eq!(
+        configured_key("user_owned:\n  - src/x.rs\n", HELPER.key),
+        None
+    );
+    assert_eq!(configured_key("error_helper:\n", HELPER.key), None);
+    assert_eq!(
+        configured_key("  error_helper: crate::a::b\n", HELPER.key),
+        None
+    );
 }
 
 #[test]

@@ -104,6 +104,23 @@ fn actions() -> Vec<MakeAction> {
             name: s("Commission"),
             module: None,
             event: s("WidgetCreated"),
+            once_by: None,
+            delivery_error: None,
+        },
+        MakeAction::Consumer {
+            name: s("Payout"),
+            module: None,
+            event: s("WidgetCreated"),
+            once_by: Some(s("uq_payouts_widget_payee")),
+            delivery_error: None,
+        },
+        // A second natural-key consumer shares the first one's `DeliveryError`.
+        MakeAction::Consumer {
+            name: s("Refund"),
+            module: None,
+            event: s("WidgetCreated"),
+            once_by: Some(s("uq_refunds_widget")),
+            delivery_error: None,
         },
         MakeAction::Aggregate {
             name: s("Widget"),
