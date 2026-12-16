@@ -23,6 +23,9 @@ fn re(pattern: &str) -> Regex {
 // Every command, with sample names
 // ---------------------------------------------------------------------------------------------
 
+/// The shared error helper module the sample crate carries (see `write_fixture`).
+const ERROR_HELPER: &str = "crate::shared::error_response";
+
 /// Every command that writes files, for one sample name pair. Two pairs run: a one-word and a
 /// two-word name, because a template can be right for `Widget` and wrong for `WidgetLine`.
 fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
@@ -48,11 +51,25 @@ fn sample_actions(name: &str, entity: &str) -> Vec<MakeAction> {
             name: n(),
             module: None,
             crud: false,
+            error_helper: None,
         },
         MakeAction::Handler {
             name: n(),
             module: None,
             crud: true,
+            error_helper: None,
+        },
+        MakeAction::Handler {
+            name: n(),
+            module: None,
+            crud: false,
+            error_helper: Some(ERROR_HELPER.to_string()),
+        },
+        MakeAction::Handler {
+            name: n(),
+            module: None,
+            crud: true,
+            error_helper: Some(ERROR_HELPER.to_string()),
         },
         MakeAction::Aggregate {
             name: n(),
@@ -211,6 +228,9 @@ fn write_fixture(root: &Path) {
         fs::create_dir_all(target.parent().expect("a parent")).expect("create dirs");
         fs::write(target, banner).expect("write a generated file");
     }
+    let helper = root.join("src/shared/error_response.rs");
+    fs::create_dir_all(helper.parent().expect("a parent")).expect("create the shared folder");
+    fs::write(helper, "//! The shared error body.\n").expect("write the error helper");
     fs::create_dir_all(root.join("schema/models")).expect("create the models folder");
     fs::write(
         root.join("schema/models/index.model.yaml"),
@@ -819,10 +839,47 @@ fn check_handler(f: &PlannedFile, found: &mut Found) {
             found.add(f, "handler", format!("the error mapping lacks {status}: bad input is 400, a refusing state is 409, outside the caller's scope is 404"));
         }
     }
-    if !f.content.contains("\"code\"") {
+    if f.content.contains(&format!("use {ERROR_HELPER}::")) {
+        check_shared_error_helper(f, found);
+    } else if !f.content.contains("\"code\"") {
         found.add(f, "handler", "the error body has no stable `code`");
     }
     check_routes_guarded(f, found);
+}
+
+/// A handler told to answer through the service's shared error helper must hold no error body of
+/// its own: the service's boundary ratchet counts a private `fn error_response..` and a
+/// hand-built `json!({"error": ..})` outside the helper's file, and the whole point of the option
+/// is that a fresh scaffold adds to neither count. It must also really call the helper, passing
+/// the stable `code` and the field at fault.
+fn check_shared_error_helper(f: &PlannedFile, found: &mut Found) {
+    let code = blank(&f.content, false);
+    let private_fn = re(r"\bfn\s+error_\w*");
+    for hit in hits(&private_fn, &code) {
+        found.add(
+            f,
+            "error-helper",
+            format!("a private error function beside the shared helper: {hit}"),
+        );
+    }
+    let hand_built = re(r#"\bjson!\s*[({\[]\s*\{\s*"error"\s*:|\br#+"\s*\{\s*"error"\s*:"#);
+    for hit in hits(&hand_built, &blank(&f.content, false)) {
+        found.add(
+            f,
+            "error-helper",
+            format!("a hand-built error body beside the shared helper: {hit}"),
+        );
+    }
+    if !code.contains("error_response(status, code, message)") {
+        found.add(f, "error-helper", "the refusal is not answered through `error_response` with the status, the stable code and the message");
+    }
+    if !code.contains("error_response_with(") || !code.contains("\"field\"") {
+        found.add(
+            f,
+            "error-helper",
+            "a bad-input refusal does not carry its field through `error_response_with`",
+        );
+    }
 }
 
 /// Every `.route(` call wraps its handler in `guarded(route, "<resource>:<action>")`, with a
@@ -994,4 +1051,104 @@ fn rendered_templates_follow_the_house_rules() {
         found.0.len(),
         found.0.join("\n")
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The shared error helper option
+// ---------------------------------------------------------------------------------------------
+
+fn handler_source(root: &Path, crud: bool, flag: Option<&str>) -> String {
+    let action = MakeAction::Handler {
+        name: "Widget".to_string(),
+        module: None,
+        crud,
+        error_helper: flag.map(str::to_string),
+    };
+    let now = Utc
+        .with_ymd_and_hms(2026, 1, 2, 3, 4, 5)
+        .single()
+        .expect("a valid date");
+    let files = plan(&action, &Layout::new(root), now).expect("a handler plan");
+    files
+        .into_iter()
+        .find(|f| f.path.to_string_lossy().ends_with("widget_handler.rs"))
+        .expect("the handler file")
+        .content
+}
+
+#[test]
+fn a_handler_answers_through_the_shared_helper_when_one_is_named() {
+    let root = tempfile::tempdir().expect("a temp dir");
+    write_fixture(root.path());
+    for crud in [false, true] {
+        let own = handler_source(root.path(), crud, None);
+        let shared = handler_source(root.path(), crud, Some(ERROR_HELPER));
+        assert!(
+            own.contains("fn error_body("),
+            "the default keeps its own body"
+        );
+        assert!(!own.contains(ERROR_HELPER), "the default names no helper");
+        assert!(!shared.contains("fn error_body("));
+        assert!(shared.contains(&format!(
+            "use {ERROR_HELPER}::{{error_response, error_response_with}};"
+        )));
+        let mut found = Found(Vec::new());
+        let file = PlannedFile {
+            template: "handler",
+            path: PathBuf::from("src/presentation/http/widget_handler.rs"),
+            content: shared,
+            registers: Vec::new(),
+            keep_existing: false,
+            replaces_existing: false,
+        };
+        check_shared_error_helper(&file, &mut found);
+        assert!(found.0.is_empty(), "{:?}", found.0);
+    }
+}
+
+#[test]
+fn the_crate_setting_picks_the_helper_when_no_flag_is_given() {
+    let root = tempfile::tempdir().expect("a temp dir");
+    write_fixture(root.path());
+    fs::write(
+        root.path().join("metaphor.codegen.yaml"),
+        format!("error_helper: {ERROR_HELPER}\n"),
+    )
+    .expect("write the manifest");
+    let source = handler_source(root.path(), false, None);
+    assert!(source.contains(&format!("use {ERROR_HELPER}::")));
+    assert!(!source.contains("fn error_body("));
+}
+
+#[test]
+fn the_helper_check_rejects_a_private_error_body_beside_the_helper() {
+    let root = tempfile::tempdir().expect("a temp dir");
+    write_fixture(root.path());
+    let good = handler_source(root.path(), false, Some(ERROR_HELPER));
+    let own_fn = format!("{good}\nfn error_body() -> Response {{ todo_body() }}\n");
+    let hand_built = format!(
+        "{good}\nfn failure_body() -> serde_json::Value {{ serde_json::json!({{ \"error\": 1 }}) }}\n"
+    );
+    let no_call = good.replace("error_response_with(", "other_response(");
+    for (twin, rule) in [
+        (own_fn, "a private error function"),
+        (hand_built, "a hand-built error body"),
+        (no_call, "error_response_with"),
+    ] {
+        let file = PlannedFile {
+            template: "handler",
+            path: PathBuf::from("src/presentation/http/widget_handler.rs"),
+            content: twin,
+            registers: Vec::new(),
+            keep_existing: false,
+            replaces_existing: false,
+        };
+        let mut found = Found(Vec::new());
+        check_shared_error_helper(&file, &mut found);
+        assert!(
+            found.0.iter().any(|line| line.contains(rule)),
+            "{rule}: {:?}",
+            found.0
+        );
+    }
 }

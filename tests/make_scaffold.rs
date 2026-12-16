@@ -962,6 +962,7 @@ fn a_flow_and_a_handler_say_which_permissions_to_grant() -> TestResult {
         name: "payment".to_string(),
         module: None,
         crud: true,
+        error_helper: None,
     };
     let steps = metaphor_codegen::commands::make::follow_up(&crud, &layout);
     assert!(

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use super::layout::Layout;
 use super::names::Names;
 use super::templates::{self, render, Template};
-use super::{extension, hook_rule, permissions, shapes, MakeAction};
+use super::{error_helper, extension, hook_rule, permissions, shapes, MakeAction};
 
 /// One file a `make` command creates.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,7 +96,12 @@ pub fn plan(action: &MakeAction, layout: &Layout, now: DateTime<Utc>) -> Result<
         MakeAction::Command { name, entity, .. } => plan_command(name, entity, layout),
         MakeAction::Query { name, entity, .. } => plan_query(name, entity, layout),
         MakeAction::Repository { name, database, .. } => plan_repository(name, database, layout),
-        MakeAction::Handler { name, crud, .. } => plan_handler(name, *crud, layout),
+        MakeAction::Handler {
+            name,
+            crud,
+            error_helper,
+            ..
+        } => plan_handler(name, *crud, error_helper.as_deref(), layout),
         MakeAction::Aggregate { name, .. } => plan_aggregate(name, layout),
         MakeAction::Refusal { name, .. } => shapes::plan_refusal(name, layout),
         MakeAction::Ext {
@@ -206,19 +211,27 @@ fn plan_query(name: &str, entity: &str, layout: &Layout) -> Result<Vec<PlannedFi
     ))
 }
 
-fn plan_handler(name: &str, crud: bool, layout: &Layout) -> Result<Vec<PlannedFile>> {
+fn plan_handler(
+    name: &str,
+    crud: bool,
+    helper: Option<&str>,
+    layout: &Layout,
+) -> Result<Vec<PlannedFile>> {
     let n = Names::parse(name)?;
+    let helper = error_helper::resolve(layout.root(), helper)?;
+    let answers = error_helper::values(helper.as_deref());
     let templates = if crud {
         (&templates::HANDLER_CRUD, &templates::HANDLER_CRUD_TESTS)
     } else {
         (&templates::HANDLER, &templates::HANDLER_TESTS)
     };
-    let values = [
+    let mut values = vec![
         ("HANDLER_NAME", n.pascal.as_str()),
         ("HANDLER_NAME_SNAKE", n.snake.as_str()),
         ("HANDLER_NAME_WORDS", n.words.as_str()),
         ("COLLECTION", n.plural.as_str()),
     ];
+    values.extend(answers.iter().map(|(key, text)| (*key, text.as_str())));
     let mut files = with_tests(
         templates,
         &layout.handlers(),

@@ -35,7 +35,7 @@ use axum::{
 use backbone_core::http::guarded;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-
+{{ERROR_IMPORT}}
 /// The most items one page may hold.
 const MAX_PER_PAGE: u32 = 100;
 
@@ -187,31 +187,23 @@ pub fn routes(port: Arc<dyn {{HANDLER_NAME}}Port>) -> Router {
         .layer(Extension({{HANDLER_NAME}}State { port }))
 }
 
-fn error_body(status: StatusCode, code: &str, message: &str, field: Option<&str>) -> Response {
-    let mut error = serde_json::json!({ "code": code, "message": message });
-    if let (Some(object), Some(field)) = (error.as_object_mut(), field) {
-        object.insert("field".to_string(), serde_json::Value::from(field));
-    }
-    (status, Json(serde_json::json!({ "error": error }))).into_response()
-}
-
-fn failure(error: {{HANDLER_NAME}}Error) -> Response {
-    match error {
+{{ERROR_BODY_FN}}fn failure(error: {{HANDLER_NAME}}Error) -> Response {
+    let (status, code, message, field) = match error {
         {{HANDLER_NAME}}Error::BadInput {
             code,
             message,
             field,
-        } => error_body(StatusCode::BAD_REQUEST, code, message, Some(field)),
-        {{HANDLER_NAME}}Error::NotFound => error_body(
+        } => (StatusCode::BAD_REQUEST, code, message, Some(field)),
+        {{HANDLER_NAME}}Error::NotFound => (
             StatusCode::NOT_FOUND,
             "not_found",
             "no such {{HANDLER_NAME_WORDS}} for this caller",
             None,
         ),
         {{HANDLER_NAME}}Error::Conflict { code, message } => {
-            error_body(StatusCode::CONFLICT, code, message, None)
+            (StatusCode::CONFLICT, code, message, None)
         }
-        {{HANDLER_NAME}}Error::Unavailable => error_body(
+        {{HANDLER_NAME}}Error::Unavailable => (
             StatusCode::SERVICE_UNAVAILABLE,
             "database_unavailable",
             "the service cannot reach its database right now; try again shortly",
@@ -219,14 +211,15 @@ fn failure(error: {{HANDLER_NAME}}Error) -> Response {
         ),
         {{HANDLER_NAME}}Error::Internal(detail) => {
             tracing::error!(%detail, "{{HANDLER_NAME_WORDS}} failed");
-            error_body(
+            (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal_error",
                 "something went wrong on our side",
                 None,
             )
         }
-    }
+    };
+    {{ERROR_ANSWER}}
 }
 
 fn answer<T: Serialize>(status: StatusCode, result: Result<T, {{HANDLER_NAME}}Error>) -> Response {

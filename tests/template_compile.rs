@@ -82,11 +82,13 @@ fn actions() -> Vec<MakeAction> {
             name: s("Widget"),
             module: None,
             crud: false,
+            error_helper: None,
         },
         MakeAction::Handler {
             name: s("Gadget"),
             module: None,
             crud: true,
+            error_helper: None,
         },
         MakeAction::Flow {
             name: s("Invoice"),

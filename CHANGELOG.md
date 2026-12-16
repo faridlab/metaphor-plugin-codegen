@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-17
+
+### Added
+
+- `make handler --error-helper <module path>`: the handler answers refusals through the crate's
+  shared error helper (`error_response` and `error_response_with` from that module) and writes no
+  error body of its own. The same path can be set once for the crate with a top-level
+  `error_helper:` key in `metaphor.codegen.yaml`; the flag wins over it. Without either, the
+  handler keeps a private `error_body` as before, so a crate with no such module still gets a
+  working handler. A value that is not a module path, or a `crate::` path naming no module of the
+  crate, is refused. A service that counts private error functions and hand-built error bodies
+  outside its helper no longer fails on a freshly scaffolded handler. The conformance test renders
+  both handler variants with and without the option and holds the helper variant to no private
+  error function and no hand-built error body.
+
+### Changed
+
+- The handler templates map an error to `(status, code, message, field)` first and answer in one
+  place, instead of calling `error_body` from every arm. The answers are unchanged.
+
 ## [0.8.0] - 2026-12-16
 
 ### Added

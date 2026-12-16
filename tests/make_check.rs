@@ -60,6 +60,7 @@ fn scaffolds() -> Vec<MakeAction> {
             name: s("banner"),
             module: None,
             crud: false,
+            error_helper: None,
         },
         MakeAction::Repository {
             name: s("Banner"),

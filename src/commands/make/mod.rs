@@ -15,6 +15,7 @@
 //! - `make check` judges the files a branch adds against the marks of their scaffold
 
 pub mod check;
+mod error_helper;
 mod examples;
 mod extension;
 mod hook_rule;
@@ -134,6 +135,12 @@ pub enum MakeAction {
         /// Generate all CRUD handlers
         #[arg(long)]
         crud: bool,
+
+        /// Answer refusals through this module's `error_response` and `error_response_with`
+        /// (e.g., `crate::shared::error_response`) instead of a private `error_body`; defaults
+        /// to the `error_helper:` key of `metaphor.codegen.yaml`
+        #[arg(long, value_name = "MODULE_PATH")]
+        error_helper: Option<String>,
     },
 
     /// Create a hand-written flow in four layers: port, adapter, service and handler
