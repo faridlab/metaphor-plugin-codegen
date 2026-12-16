@@ -363,6 +363,9 @@ fn render_index() -> Result<String> {
             slug = pattern.slug
         )?;
     }
+    out.push_str(
+        "\nA fragment inside a file that exists (a refusal variant, a hook rule, a guarded route) is not a whole-file pattern, so it has no page. `make snippets` renders such fragments from the same templates as VS Code snippets: `make snippets --out <dir>` writes `metaphor.code-snippets`, `--vscode` writes it into the crate's `.vscode` folder, and `--check` fails when the file is out of date.\n",
+    );
     Ok(out)
 }
 

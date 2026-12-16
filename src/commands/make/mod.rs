@@ -11,6 +11,7 @@
 //! - `make aggregate`, `make service`, `make event`, `make value-object`, `make spec` create
 //!   domain building blocks
 //! - `make migration` creates a migration with its up and down files
+//! - `make patterns` renders the pattern pages; `make snippets` renders the editor snippets
 //! - `make test` points to the test generator in the dev plugin
 //! - `make check` judges the files a branch adds against the marks of their scaffold
 
@@ -26,6 +27,7 @@ mod patterns;
 mod permissions;
 mod plan;
 mod shapes;
+mod snippets;
 mod templates;
 mod user_owned;
 mod writer;
@@ -41,6 +43,10 @@ pub use layout::{resolve_crate, Layout};
 pub use names::Names;
 pub use patterns::{all as all_patterns, render_pages, run as run_patterns, Example, Pattern};
 pub use plan::{follow_up, plan, PlannedFile};
+pub use snippets::{
+    all as all_snippets, expansion as snippet_expansion, render as render_snippets,
+    run as run_snippets, Snippet, FILE_NAME as SNIPPETS_FILE,
+};
 pub use templates::{all as all_templates, render, Template};
 pub use user_owned::{declare, Declared};
 pub use writer::{write_all, ManualStep, WriteReport};
@@ -272,6 +278,32 @@ pub enum MakeAction {
         check: bool,
     },
 
+    /// Write VS Code snippets for the fragments inside a file (a refusal variant, a hook rule, a
+    /// guarded route), rendered from the same templates, or check the file
+    ///
+    /// Writes `metaphor.code-snippets`. Nothing is written into a crate unless `--vscode` is
+    /// given, and a file of snippets that this command did not write is never replaced without
+    /// `--force`.
+    #[command(name = "snippets")]
+    Snippets {
+        /// The folder the snippets file is written to (or compared with, under `--check`)
+        #[arg(long, conflicts_with = "vscode", required_unless_present = "vscode")]
+        out: Option<std::path::PathBuf>,
+
+        /// Use the `.vscode` folder of the crate in the current directory, which VS Code reads
+        /// for this workspace
+        #[arg(long)]
+        vscode: bool,
+
+        /// Render in memory and fail when the file is missing or differs from a fresh render
+        #[arg(long)]
+        check: bool,
+
+        /// Replace a snippets file that holds snippets this command did not write
+        #[arg(long, conflicts_with = "check")]
+        force: bool,
+    },
+
     /// Create an aggregate root that is handed the time instead of reading the clock
     #[command(name = "aggregate")]
     Aggregate {
@@ -400,6 +432,7 @@ impl MakeAction {
             MakeAction::Ext { .. } => "ext",
             MakeAction::Consumer { .. } => "consumer",
             MakeAction::Patterns { .. } => "patterns",
+            MakeAction::Snippets { .. } => "snippets",
             MakeAction::Check { .. } => "check",
             MakeAction::Aggregate { .. } => "aggregate",
             MakeAction::Service { .. } => "service",
@@ -415,9 +448,10 @@ impl MakeAction {
     /// The `--module` the command was given, if it has one.
     fn module(&self) -> Option<&str> {
         match self {
-            MakeAction::Module { .. } | MakeAction::Patterns { .. } | MakeAction::Check { .. } => {
-                None
-            }
+            MakeAction::Module { .. }
+            | MakeAction::Patterns { .. }
+            | MakeAction::Snippets { .. }
+            | MakeAction::Check { .. } => None,
             MakeAction::Entity { module, .. }
             | MakeAction::Command { module, .. }
             | MakeAction::Query { module, .. }
@@ -460,6 +494,12 @@ pub async fn run(cwd: &Path, action: &MakeAction) -> Result<()> {
     match action {
         MakeAction::Module { name, description } => make_module(name, description.as_deref()).await,
         MakeAction::Patterns { out, check } => patterns::run(out, *check),
+        MakeAction::Snippets {
+            out,
+            vscode,
+            check,
+            force,
+        } => snippets::run(cwd, out.as_deref(), *vscode, *check, *force),
         MakeAction::Check { args } => match check::run(cwd, args, &mut check::Console) {
             0 => Ok(()),
             status => Err(check::CheckFailed(status).into()),
